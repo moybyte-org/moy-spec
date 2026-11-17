@@ -634,13 +634,22 @@ KEEP int moy_web_boot(uint32_t seed)
     const char *source;
     const char *sounds = cart_get("sounds.json", NULL);
     char mainfile[MOY_NAME_MAX] = "main.lua";
-    char canvas_s[32] = "320x240", runtime_s[32] = "lua";
+    char canvas_s[32] = "320x240", runtime_s[32] = "lua", format_s[16] = "";
     char srcname[MOY_SOURCES_MAX][MOY_NAME_MAX];
     char chunk[MOY_NAME_MAX + 2];
     long srclen = 0;
     int nsrc, i;
 
     errmsg[0] = 0;
+    moy_manifest_str(manifest, "format", format_s, sizeof format_s);
+    /* SPEC.md 13: a cart above this player's format level is a newer
+     * console's, refused before any of it runs. */
+    if (moy_format_level(format_s) > MOY_FORMAT_LEVEL) {
+        snprintf(errmsg, sizeof errmsg,
+                 "this cart needs a newer console: it is \"%s\", this player "
+                 "runs \"moy-%d\" (SPEC.md 13)", format_s, MOY_FORMAT_LEVEL);
+        return 1;
+    }
     moy_manifest_str(manifest, "runtime", runtime_s, sizeof runtime_s);
     is_wasm = !strcmp(runtime_s, "wasm");
     if (strcmp(runtime_s, "lua") != 0 && !is_wasm) {

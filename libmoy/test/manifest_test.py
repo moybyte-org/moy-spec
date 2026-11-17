@@ -5,7 +5,8 @@ and whether a host runs it at all (SPEC.md 13): its format level.
   * moycore.Cart reaches the verdict each case in conformance/format.json
     gives: a cart at or below the host's level runs, one above is refused as
     a newer console's (Unsupported), any other format is not a moy cart. So
-    does moy-play, when it is built, on each case at its own level.
+    does moy-play, when it is built, and the browser player's module, under node,
+    on each case at their own level.
 
   * moycore.Cart reads each the way every host does, on the cases in
     conformance/listing.json: a genre off the list is no genre, a tag off the
@@ -44,6 +45,8 @@ from moycore import check as mcheck                           # noqa: E402
 FAIL = []
 PLAYER = os.path.join(os.path.dirname(HERE), "build", "moy-play")
 PLAYER_LEVEL = 1
+WEB_CONFORM = os.path.join(ROOT, "libmoy", "port", "wasm", "conform.mjs")
+WEB_MODULE = os.path.join(ROOT, "runner", "moy.mjs")
 
 
 def expect(what, got, want):
@@ -105,32 +108,56 @@ def formats():
     expect("the level's format", mcart.FORMAT, "moy-%d" % mcart.LEVEL)
 
 
-def player_formats():
-    """conformance/format.json's runs and newer cases at moy-play's level,
-    through moy-play: a newer cart exits 2 before a frame, naming SPEC.md 13."""
-    if not os.path.isfile(PLAYER):
-        print("  skip moy-play is not built (make play): its format check is not run")
-        return
+def player_cases():
+    """conformance/format.json's runs and newer cases at the players' level."""
     with open(os.path.join(ROOT, "conformance", "format.json"), encoding="utf-8") as f:
-        cases = [c for c in json.load(f)["cases"]
-                 if c["level"] == PLAYER_LEVEL and c["verdict"] != "not moy"]
+        return [c for c in json.load(f)["cases"]
+                if c["level"] == PLAYER_LEVEL and c["verdict"] != "not moy"]
+
+
+def run_players(label, argv, ran, newer):
+    """Each player case, as a cart on disk, through argv(cart, out): `ran` and
+    `newer` say what a run and a refusal as a newer console's look like in its
+    exit status and stderr."""
     tmp = tempfile.mkdtemp()
     try:
         cart = os.path.join(tmp, "c.moy")
         os.mkdir(cart)
         with open(os.path.join(cart, "main.lua"), "w", encoding="utf-8") as f:
             f.write("function _draw() cls(1) end\n")
-        for case in cases:
+        for case in player_cases():
             with open(os.path.join(cart, "manifest.json"), "w", encoding="utf-8") as f:
                 json.dump({"format": case["format"], "title": "T"}, f)
-            r = subprocess.run([PLAYER, cart, "--dump", os.path.join(tmp, "f.bin")],
+            r = subprocess.run(argv(cart, os.path.join(tmp, "f.bin")),
                                capture_output=True, text=True)
-            got = "newer" if r.returncode == 2 and "SPEC.md 13" in r.stderr else \
-                "runs" if r.returncode == 0 else "moy-play exit %d: %s" % (
-                    r.returncode, r.stderr.strip())
-            expect("moy-play format: " + case["name"], got, case["verdict"])
+            got = "newer" if newer(r) else "runs" if ran(r) else \
+                "%s exit %d: %s" % (label, r.returncode, r.stderr.strip())
+            expect(label + " format: " + case["name"], got, case["verdict"])
     finally:
         shutil.rmtree(tmp)
+
+
+def player_formats():
+    """moy-play: a newer cart exits 2 before a frame, naming SPEC.md 13."""
+    if not os.path.isfile(PLAYER):
+        print("  skip moy-play is not built (make play): its format check is not run")
+        return
+    run_players("moy-play", lambda cart, out: [PLAYER, cart, "--dump", out],
+                lambda r: r.returncode == 0,
+                lambda r: r.returncode == 2 and "SPEC.md 13" in r.stderr)
+
+
+def web_formats():
+    """The browser player's module, through conform.mjs as the conformance
+    suite drives it: a newer cart is refused at boot, naming SPEC.md 13,
+    with no frame written."""
+    node = shutil.which("node")
+    if not node or not os.path.isfile(WEB_MODULE):
+        print("  skip no node or no runner/: the browser player's format check is not run")
+        return
+    run_players("browser", lambda cart, out: [node, WEB_CONFORM, cart, out],
+                lambda r: r.returncode == 0,
+                lambda r: r.returncode == 1 and "SPEC.md 13" in r.stderr)
 
 
 def checking():
@@ -244,6 +271,7 @@ def main():
     reading()
     formats()
     player_formats()
+    web_formats()
     checking()
     index()
     importer()

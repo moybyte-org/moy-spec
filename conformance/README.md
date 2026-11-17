@@ -332,7 +332,7 @@ zero, level zero, a sign, a minor version, upper case, trailing space, and a
 number in place of the string.
 
 ```
-make -C libmoy manifest-test                   # moycore's comparison against them
+make -C libmoy manifest-test                   # moycore, moy-play and the browser player's module against them
 ```
 
 ## Listing: `listing.json`

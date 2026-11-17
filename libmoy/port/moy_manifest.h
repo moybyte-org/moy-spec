@@ -27,6 +27,21 @@
                                  * of its own. */
 #define MOY_NAME_MAX    64
 
+/* SPEC.md 13: the format level the loaders implement, and the level a
+ * manifest's `format` names -- "moy-" and a decimal integer from 1, no sign,
+ * no leading zero -- or 0 when it names none. */
+#define MOY_FORMAT_LEVEL 1
+static inline long moy_format_level(const char *s)
+{
+    long n = 0;
+    if (strncmp(s, "moy-", 4) != 0 || s[4] < '1' || s[4] > '9') return 0;
+    for (s += 4; *s; s++) {
+        if (*s < '0' || *s > '9') return 0;
+        if (n < 100000000L) n = n * 10 + (*s - '0');
+    }
+    return n;
+}
+
 /* A manifest string field. `out` is left ALONE when the key is absent, so the
  * caller seeds it with the default and reads the answer either way. */
 static inline void moy_manifest_str(const char *text, const char *key,
