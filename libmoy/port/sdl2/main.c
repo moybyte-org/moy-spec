@@ -123,6 +123,21 @@ static const SDL_Scancode KEYMAP[MOY_BTN_COUNT][2] = {
     {SDL_SCANCODE_RETURN, SDL_SCANCODE_SPACE},
 };
 
+/* SPEC.md 13: the format level this player implements, and the level a
+ * manifest's `format` names -- "moy-" and a decimal integer from 1, no sign,
+ * no leading zero -- or 0 when it names none. */
+#define MOY_FORMAT_LEVEL 1
+static long format_level(const char *s)
+{
+    long n = 0;
+    if (strncmp(s, "moy-", 4) != 0 || s[4] < '1' || s[4] > '9') return 0;
+    for (s += 4; *s; s++) {
+        if (*s < '0' || *s > '9') return 0;
+        if (n < 100000000L) n = n * 10 + (*s - '0');
+    }
+    return n;
+}
+
 static int h_btn(void *u, moy_button b, int player)
 {
     host_state *h = (host_state *)u;
@@ -893,6 +908,7 @@ int main(int argc, char **argv)
     SDL_Texture *tex;
     char path[1024], mainfile[MOY_NAME_MAX] = "main.lua", title[256] = "moy";
     char fps_s[16] = "30", canvas_s[16] = "320x240", runtime_s[16] = "lua", err[512];
+    char format_s[16] = "";
     char srcname[MOY_SOURCES_MAX][MOY_NAME_MAX];
     char *manifest;
     const char *cart = NULL, *dump = NULL, *files_arg = NULL;
@@ -935,6 +951,15 @@ int main(int argc, char **argv)
 
     snprintf(path, sizeof path, "%s/manifest.json", cart);
     manifest = slurp(path, NULL);
+    moy_manifest_str(manifest, "format", format_s, sizeof format_s);
+    /* SPEC.md 13: a cart above this player's format level is a newer
+     * console's, refused before any of it runs. */
+    if (format_level(format_s) > MOY_FORMAT_LEVEL) {
+        fprintf(stderr, "moy-play: this cart needs a newer console: it is \"%s\", this "
+                        "player runs \"moy-%d\" (SPEC.md 13)\n", format_s, MOY_FORMAT_LEVEL);
+        free(manifest);
+        return 2;
+    }
     moy_manifest_str(manifest, "runtime", runtime_s, sizeof runtime_s);
     /* SPEC.md 3.1: a runtime this player lacks is refused, never guessed at. */
     is_wasm = !strcmp(runtime_s, "wasm");

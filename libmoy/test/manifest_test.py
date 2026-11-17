@@ -1,5 +1,11 @@
 #!/usr/bin/env python3
-"""What a list says about a cart (SPEC.md 3.7): description, genre and tags.
+"""What a list says about a cart (SPEC.md 3.7): description, genre and tags;
+and whether a host runs it at all (SPEC.md 13): its format level.
+
+  * moycore.Cart reaches the verdict each case in conformance/format.json
+    gives: a cart at or below the host's level runs, one above is refused as
+    a newer console's (Unsupported), any other format is not a moy cart. So
+    does moy-play, when it is built, on each case at its own level.
 
   * moycore.Cart reads each the way every host does, on the cases in
     conformance/listing.json: a genre off the list is no genre, a tag off the
@@ -21,6 +27,7 @@ Run by `make manifest-test`.
 import json
 import os
 import shutil
+import subprocess
 import sys
 import tempfile
 
@@ -35,6 +42,8 @@ from moycore import cart as mcart                             # noqa: E402
 from moycore import check as mcheck                           # noqa: E402
 
 FAIL = []
+PLAYER = os.path.join(os.path.dirname(HERE), "build", "moy-play")
+PLAYER_LEVEL = 1
 
 
 def expect(what, got, want):
@@ -69,6 +78,59 @@ def reading():
                (case["description"], case["genre"], case["tags"]))
     for g in mcart.GENRES:
         expect("genre %r" % g, cart(genre=g).genre, g)
+
+
+def formats():
+    """conformance/format.json, through moycore.Cart at each case's level."""
+    with open(os.path.join(ROOT, "conformance", "format.json"), encoding="utf-8") as f:
+        cases = json.load(f)["cases"]
+    held = mcart.LEVEL
+    try:
+        for case in cases:
+            mcart.LEVEL = case["level"]
+            man = {"title": "T"}
+            if case["format"] is not None:
+                man["format"] = case["format"]
+            try:
+                mcart.Cart.from_files({"manifest.json": json.dumps(man).encode("utf-8"),
+                                       "main.lua": b"function _draw() cls(0) end\n"})
+                got = "runs"
+            except mcart.Unsupported:
+                got = "newer"
+            except mcart.CartError:
+                got = "not moy"
+            expect("format: " + case["name"], got, case["verdict"])
+    finally:
+        mcart.LEVEL = held
+    expect("the level's format", mcart.FORMAT, "moy-%d" % mcart.LEVEL)
+
+
+def player_formats():
+    """conformance/format.json's runs and newer cases at moy-play's level,
+    through moy-play: a newer cart exits 2 before a frame, naming SPEC.md 13."""
+    if not os.path.isfile(PLAYER):
+        print("  skip moy-play is not built (make play): its format check is not run")
+        return
+    with open(os.path.join(ROOT, "conformance", "format.json"), encoding="utf-8") as f:
+        cases = [c for c in json.load(f)["cases"]
+                 if c["level"] == PLAYER_LEVEL and c["verdict"] != "not moy"]
+    tmp = tempfile.mkdtemp()
+    try:
+        cart = os.path.join(tmp, "c.moy")
+        os.mkdir(cart)
+        with open(os.path.join(cart, "main.lua"), "w", encoding="utf-8") as f:
+            f.write("function _draw() cls(1) end\n")
+        for case in cases:
+            with open(os.path.join(cart, "manifest.json"), "w", encoding="utf-8") as f:
+                json.dump({"format": case["format"], "title": "T"}, f)
+            r = subprocess.run([PLAYER, cart, "--dump", os.path.join(tmp, "f.bin")],
+                               capture_output=True, text=True)
+            got = "newer" if r.returncode == 2 and "SPEC.md 13" in r.stderr else \
+                "runs" if r.returncode == 0 else "moy-play exit %d: %s" % (
+                    r.returncode, r.stderr.strip())
+            expect("moy-play format: " + case["name"], got, case["verdict"])
+    finally:
+        shutil.rmtree(tmp)
 
 
 def checking():
@@ -180,6 +242,8 @@ def documents():
 def main():
     documents()
     reading()
+    formats()
+    player_formats()
     checking()
     index()
     importer()
@@ -188,8 +252,8 @@ def main():
         print("manifest: " + line)
     if FAIL:
         return 1
-    print("manifest: description, genre and tags read, checked, indexed and "
-          "imported as SPEC.md 3.7 says")
+    print("manifest: format levels compared as SPEC.md 13 says; description, genre "
+          "and tags read, checked, indexed and imported as SPEC.md 3.7 says")
     return 0
 
 

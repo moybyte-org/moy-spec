@@ -27,7 +27,8 @@ import json
 from . import palette as _palette
 from .sheet import SpriteSheet, TileMap, SheetError
 
-FORMAT = "moy-1"
+LEVEL = 1                    # the format level this console implements (SPEC.md 13)
+FORMAT = "moy-%d" % LEVEL
 DEFAULT_MAIN = "main.lua"
 DEFAULT_FPS = 30
 VALID_FPS = (30, 60)
@@ -42,6 +43,18 @@ FLAGS = "flags.moyflags"
 SOUNDS = "sounds.json"
 CONFIG = "config.json"
 SOURCES = "sources"          # a manifest field, not a file (SPEC.md 4)
+
+
+def format_level(fmt):
+    """The level a manifest's `format` names (SPEC.md 13) -- "moy-" and a
+    decimal integer from 1, no sign, no leading zero -- or None when it names
+    none."""
+    if not isinstance(fmt, str) or not fmt.startswith("moy-"):
+        return None
+    digits = fmt[4:]
+    if not digits.isdigit() or not digits.isascii() or digits[0] == "0":
+        return None
+    return int(digits)
 
 
 class CartError(Exception):
@@ -303,8 +316,12 @@ class Cart:
             raise CartError("%s must be a JSON object" % MANIFEST)
 
         fmt = manifest.get("format")
-        if fmt != FORMAT:
-            raise CartError('format is %r, expected "%s"' % (fmt, FORMAT))
+        level = format_level(fmt)
+        if level is None:
+            raise CartError('format is %r, not "moy-" and a level (SPEC.md 13)' % (fmt,))
+        if level > LEVEL:
+            raise Unsupported('this cart needs a newer console: it is "%s", this '
+                              'console runs "%s" (SPEC.md 13)' % (fmt, FORMAT))
         if not manifest.get("title"):
             raise CartError("manifest has no title (required, SPEC.md 3.1)")
 

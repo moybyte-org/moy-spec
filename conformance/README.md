@@ -81,6 +81,7 @@ wasm/<name>.moy/     a compiled cart per scene, its module as WAT
 wasm/golden/         their RGB565 goldens
 covers/              cover files and the verdict a reader must reach (below)
 listing.json         manifest fields and the description, genre and tags read from them
+format.json          a manifest's format against a host's level, and the verdict
 ```
 
 | scene | what fails here and nowhere else |
@@ -319,6 +320,20 @@ says, and takes each cover's hash from the picture it drew rather than from a
 decoder. The files hold a zlib stream, and zlib's output differs between
 versions, so a rebuild elsewhere may differ in bytes while saying the same
 thing; the verdicts and hashes do not.
+
+## Format levels: `format.json`
+
+A host runs a cart whose `format` level is at or below its own and refuses one
+above it as a newer console's, before any of its code runs (SPEC.md §13).
+`format.json` is that comparison's suite: a `format` (`null` for absent), the
+host's level, and the verdict, `runs`, `newer` or `not moy`. The cases are the
+rule's edges: a level compared as an integer rather than as text, a leading
+zero, level zero, a sign, a minor version, upper case, trailing space, and a
+number in place of the string.
+
+```
+make -C libmoy manifest-test                   # moycore's comparison against them
+```
 
 ## Listing: `listing.json`
 

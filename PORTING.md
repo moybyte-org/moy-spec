@@ -114,6 +114,7 @@ they are not symmetric:
 | the cart says | you should |
 |---|---|
 | a manifest field you do not know | **ignore it** — vendors annotate carts, and minor versions add fields |
+| a `"format"` level above yours | **refuse the cart** as a newer console's, before running a frame (§13) |
 | `"extensions": ["something"]` you lack | **refuse the cart**, by name, before running a frame (§10) |
 | `"runtime"` naming a binding you lack | **refuse the cart** (§3.1, §15) — never hand the file to your Lua VM anyway |
 | `"canvas"` outside the closed set | **refuse the cart** (§1) — running at a size it did not ask for breaks every coordinate |
@@ -502,6 +503,7 @@ Before you claim conformance:
 - [ ] Every counted scene is pixel-identical, from a `LUA_32BITS` build
 - [ ] `examples/verbs.moy` plays and looks right on the real device
 - [ ] A cart reaching for `io` fails to load
+- [ ] Every case in `conformance/format.json` reaches its verdict: a `format` level above yours refuses the cart, before a frame
 - [ ] An unknown `extensions` entry refuses the cart by name, before a frame
 - [ ] An unknown `runtime` refuses it too, rather than reaching for the Lua VM
 - [ ] A `canvas` outside the set refuses; an out-of-range `icon`, an unknown `genre` and a bad tag are ignored

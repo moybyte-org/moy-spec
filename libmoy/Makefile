@@ -355,9 +355,9 @@ compiled-test-offline:
 cover-test:
 	python3 test/cover_test.py
 
-# SPEC.md 3.7's description, genre and tags: moycore's reading, `moy check`'s
-# warnings, the index entry cartindex writes and checks, and the importer's
-# reserved `pico8` tag. Python only.
+# SPEC.md 13's format levels, and 3.7's description, genre and tags: moycore's
+# reading, `moy check`'s warnings, the index entry cartindex writes and checks,
+# and the importer's reserved `pico8` tag. Python only.
 manifest-test:
 	python3 test/manifest_test.py
 

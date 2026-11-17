@@ -221,7 +221,7 @@ Lua; §16.1 says what changes.
 
 | field | required | meaning |
 |---|---|---|
-| `format` | yes | `"moy-1"` |
+| `format` | yes | the level of this format the cart needs, `"moy-1"` — see §13 |
 | `title` | yes | display name |
 | `author` | no | |
 | `id` | no | the cart's identity, `<author>.<name>` — see below |
@@ -1422,8 +1422,21 @@ stays valid, since a host ignores a field it does not know.
 ## 13. Versioning
 
 `0.x` is unstable; anything may change. `1.0` freezes the verb table and the cart
-format. After 1.0, additive changes bump the minor version and carts declare the
-minimum they need via `format`.
+format. After 1.0, additive changes bump the minor version.
+
+A cart declares the minimum console it needs in `format` (§3.1): `"moy-"` and a
+**level**, a decimal integer from 1 with no sign and no leading zero. A cart's level
+is the lowest that has everything it uses; every cart this document describes is
+`"moy-1"`. A host implements one level and compares the cart's with it as integers
+(`"moy-10"` is above `"moy-9"`). A cart at or below the host's level runs. A cart
+above it is refused before any of its code runs, as a newer console's cart, the way
+an unimplemented extension is (§10): never started, to fail at the first verb the
+host cannot answer. A `format` of any other shape is not a moy cart.
+
+The level rises by one when this document adds something a cart can use that a host
+at the level below lacks: a verb, an import (§16.3), a manifest field a host must
+implement rather than ignore. A change every existing cart runs through unchanged
+does not raise it. `conformance/format.json` holds the comparison's cases.
 
 ## 14. Governance
 
