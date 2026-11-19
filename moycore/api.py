@@ -214,6 +214,82 @@ class Pmem:
             self._on_write(i, v)
 
 
+# SPEC.md 9.1, 16.12: the longest name `read` and `list` take, the longest
+# writable path, and the most one `write` keeps.
+FILE_NAME_MAX = 255
+FILE_PATH_MAX = 64
+FILE_WRITE_MAX = 1048576
+
+
+def _inside(name):
+    """SPEC.md 16.6's rule: '/'-separated, every segment non-empty and
+    neither "." nor "..", no backslash and no NUL."""
+    return bool(name) and "\\" not in name and "\0" not in name \
+        and all(seg not in ("", ".", "..") for seg in name.split("/"))
+
+
+class Files:
+    """A cart's files (SPEC.md 9.1): the ones it shipped, `shipped` as
+    {path: bytes}, and the ones it wrote, kept in `store`, a dict a host
+    persists as it likes -- None keeps nothing, and every write answers -3.
+    `writable` is the manifest's entries. Names and data are bytes, as a Lua
+    string is; a str is taken as its UTF-8."""
+
+    def __init__(self, shipped=None, writable=(), store=None):
+        self.shipped = dict(shipped or {})
+        self.store = store
+        self.entries = [e for e in (writable or ()) if isinstance(e, str)
+                        and len(e.encode("utf-8")) <= FILE_PATH_MAX
+                        and _inside(e[:-1] if e.endswith("/") else e)]
+
+    @staticmethod
+    def _name(s):
+        return s.decode("utf-8", "surrogateescape") if isinstance(s, bytes) else str(s)
+
+    def writable(self, path):
+        if len(path.encode("utf-8", "surrogateescape")) > FILE_PATH_MAX or not _inside(path):
+            return False
+        return any(path == e or (e.endswith("/") and path.startswith(e) and path != e)
+                   for e in self.entries)
+
+    def read(self, name, offset=0, n=None):
+        name = self._name(name)
+        if len(name.encode("utf-8", "surrogateescape")) > FILE_NAME_MAX \
+                or not _inside(name) or offset < 0 or n == 0:
+            return b""
+        if self.store is not None and self.writable(name) and name in self.store:
+            data = self.store[name]
+        else:
+            data = self.shipped.get(name, b"")
+        data = data[offset:]
+        return data if n is None or n < 0 else data[:n]
+
+    def write(self, path, data):
+        path = self._name(path)
+        if not self.writable(path):
+            return -1
+        data = data.encode("utf-8") if isinstance(data, str) else bytes(data)
+        if len(data) > FILE_WRITE_MAX:
+            return -2
+        if self.store is None:
+            return -3
+        self.store[path] = data
+        return 0
+
+    def erase(self, path):
+        path = self._name(path)
+        if self.store is None or not self.writable(path) or path not in self.store:
+            return -1
+        del self.store[path]
+        return 0
+
+    def list(self, prefix=""):
+        prefix = self._name(prefix)
+        paths = set(self.shipped) | set(self.store or ())
+        return sorted((p for p in paths if p.startswith(prefix)),
+                      key=lambda p: p.encode("utf-8", "surrogateescape"))
+
+
 class Display:
     """What `background` and `view` declare -- presentation state a host reads
     back (SPEC.md 6).
@@ -244,14 +320,15 @@ class Display:
 
 
 def make_api(canvas, cart=None, input=None, audio=None, pmem=None,
-             clock=None, rng=None, display=None, extensions=()):
+             clock=None, rng=None, display=None, extensions=(), files=None):
     """The cart's entire global namespace.
 
     `canvas` is where drawing lands, `cart` supplies the sheet/tilemap/config,
     `input` the buttons, `audio` the sound backend (None is legal -- SPEC.md 8.3
     says silence is a valid rendering and a cart MUST NOT depend on audio).
     `clock` returns milliseconds since the cart started, `display` collects
-    what `background` and `view` declare.
+    what `background` and `view` declare, `files` holds the cart's files
+    (SPEC.md 9.1; None reads nothing and keeps nothing).
 
     `extensions` names the extensions this host grants. SPEC.md 10 defines no
     STANDARD ones -- the two that lived there are core now -- so this is for a
@@ -263,6 +340,7 @@ def make_api(canvas, cart=None, input=None, audio=None, pmem=None,
     config = cart.config if cart is not None else {}
     inp = input if input is not None else Input()
     mem = pmem if pmem is not None else Pmem()
+    fs = files if files is not None else Files()
     r = rng if rng is not None else _Rng()
     disp = display if display is not None else Display(canvas.w, canvas.h)
 
@@ -462,6 +540,11 @@ def make_api(canvas, cart=None, input=None, audio=None, pmem=None,
         "time": clock,
         "pmem": pmem_,
         "cfg": cfg,
+        # the cart's files (SPEC.md 9.1)
+        "read": fs.read,
+        "write": fs.write,
+        "erase": fs.erase,
+        "list": fs.list,
         "rnd": rnd,
         "srand": srand,
         "flr": flr,

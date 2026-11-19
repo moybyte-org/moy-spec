@@ -39,7 +39,7 @@
  * with MOY_PLAY_WASM; without it such a cart is refused cleanly (SPEC.md
  * 3.1). --memory-limit MIB caps what a compiled cart may take to load.
  *
- * A compiled cart's written files (SPEC.md 16.12) are kept per cart in moy's
+ * A cart's written files (SPEC.md 9.1, 16.12) are kept per cart in moy's
  * per-user data folder, files/<cart>: <cart> is the cart folder's name less
  * ".moy", so a rebuilt or reinstalled cart finds its files again. That folder
  * is outside the cart's, and the player removes nothing in it: a cart here is
@@ -74,6 +74,7 @@
 #include "moy.h"
 #include "moy_audio.h"
 #include "../moy_manifest.h"
+#include "../moy_files.h"
 #ifdef MOY_PLAY_WASM
 #include "wasm_cart.h"
 #endif
@@ -90,10 +91,11 @@ static uint8_t  map_cells[MOY_MAP_MAX * MOY_MAP_MAX];
 static uint32_t pixels[MOY_W * MOY_H];          /* ARGB8888 for the texture */
 static int32_t  pmem_slots[256];
 static char     pmem_path[1024];
-/* A compiled cart's writable paths, in moy_wasm's form, and the folder its
- * written files are kept in (empty: none are kept). */
+/* A cart's writable paths, in moy_wasm's form, and the folder its written
+ * files are kept in (empty: none are kept). A Lua cart's files are `files`. */
 static char     writable[1024];
 static char     files_at[1024];
+static moy_files *files;
 
 /* -- the host (SPEC.md 7.3, 9) ------------------------------------------- */
 
@@ -589,6 +591,16 @@ static int cart_boot(const char *cart, const char *mainfile,
 #endif
     {
         lua_State *nl = luaL_newstate();
+        moy_files *nf = moy_files_open(files_at[0] ? files_at : NULL, cart);
+        if (!nf) {
+            snprintf(err, n, "out of memory");
+            lua_close(nl);
+            return 1;
+        }
+        moy_files_close(files);
+        files = nf;
+        moy_files_bind_host(files, &con->host);
+        con->host.writable = writable;
         moy_lua_open(nl, con);
         moy_p8_open(nl, con, &p8, p8_mem, p8_rom);   /* the PICO-8 machine, for ports */
         if (load_sources(nl, cart, src, nsrc, err, n)) {
@@ -1386,6 +1398,7 @@ int main(int argc, char **argv)
     if (adev) pcm_report();
 #endif
     if (vm) lua_close(vm);
+    moy_files_close(files);
     if (adev) SDL_CloseAudioDevice(adev);
     SDL_DestroyTexture(tex);
     SDL_DestroyRenderer(ren);

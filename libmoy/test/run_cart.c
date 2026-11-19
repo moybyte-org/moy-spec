@@ -1,13 +1,17 @@
 /* Run a real .moy cart through libmoy + Lua, and dump the frame.
  *
  *   run_cart <cart-dir> <out.bin> [--frames N] [--hold BTN@FROM-TO,...]
- *                                 [--dt SECONDS]
+ *                                 [--dt SECONDS] [--files DIR]
  *   MOY_PROFILE=1 run_cart ...   -- also print a Lua line profile at exit
  *
  * --dt is the frame period handed to _update, 1/30 by default. A host's is
  * whatever its display gives it, and a cart paced from inside (the PICO-8
  * port shim is) behaves differently when a console frame is SHORTER than one
  * cart period -- which the default here never is.
+ *
+ * --files keeps the cart's written files (SPEC.md 9.1) in DIR, where the next
+ * run finds them (port/moy_files.c); without it the cart reads and lists its
+ * own folder and every write answers -3.
  *
  * Speaks the conformance player protocol, so
  *
@@ -34,6 +38,7 @@
 
 #include "moy.h"
 #include "../port/moy_manifest.h"
+#include "../port/moy_files.h"
 
 /* -- MOY_PROFILE=1: a Lua line profiler ----------------------------------
  * A count hook samples the running line every PROF_EVERY VM instructions and
@@ -422,14 +427,16 @@ int main(int argc, char **argv)
     lua_State *L;
     char path[1024], mainfile[MOY_NAME_MAX] = "main.lua", err[512] = {0};
     char srcname[MOY_SOURCES_MAX][MOY_NAME_MAX], chunk[MOY_NAME_MAX + 2];
-    char *manifest, *source;
-    const char *cart = NULL, *out = NULL;
+    char *manifest, *source, writable[1024];
+    const char *cart = NULL, *out = NULL, *files_dir = NULL;
+    moy_files *files;
     int i, frames = 2, cw, ch, nsrc, profiling, keep;
     float dt = 1.0f / 30.0f;
 
     for (i = 1; i < argc; i++) {
         if (!strcmp(argv[i], "--frames") && i + 1 < argc) frames = atoi(argv[++i]);
         else if (!strcmp(argv[i], "--dt") && i + 1 < argc) dt = (float)atof(argv[++i]);
+        else if (!strcmp(argv[i], "--files") && i + 1 < argc) files_dir = argv[++i];
         else if (!strcmp(argv[i], "--hold") && i + 1 < argc) {
             if (!parse_holds(argv[++i])) {
                 fprintf(stderr, "run_cart: bad --hold (want "
@@ -442,7 +449,8 @@ int main(int argc, char **argv)
     }
     if (!cart || !out) {
         fprintf(stderr, "usage: run_cart <cart-dir> <out.bin> [--frames N]"
-                        " [--hold a@30-34,right@90-150] [--dt 0.008]\n");
+                        " [--hold a@30-34,right@90-150] [--dt 0.008]"
+                        " [--files DIR]\n");
         return 2;
     }
 
@@ -477,7 +485,11 @@ int main(int argc, char **argv)
     manifest = slurp(path, NULL);
     moy_manifest_str(manifest, "main", mainfile, sizeof mainfile);
     nsrc = moy_manifest_sources(manifest, mainfile, srcname, MOY_SOURCES_MAX);
+    if (moy_manifest_writable(manifest, writable, sizeof writable) < 0) writable[0] = 0;
     free(manifest);
+    files = moy_files_open(files_dir, cart);
+    if (files) moy_files_bind_host(files, &con.host);
+    con.host.writable = writable;
     if (nsrc < 0) {
         fprintf(stderr, "run_cart: this cart's \"sources\" is not a load order "
                         "this player can follow (SPEC.md 4)\n");
@@ -539,6 +551,7 @@ int main(int argc, char **argv)
         }
     }
     lua_close(L);
+    moy_files_close(files);
     prof_report();
 
     {

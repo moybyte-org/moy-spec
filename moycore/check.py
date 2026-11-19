@@ -218,7 +218,7 @@ def check_listing(manifest, findings):
     return findings
 
 
-# SPEC.md 16.12: a writable path is at most this many bytes.
+# SPEC.md 9.1, 16.12: a writable path is at most this many bytes.
 WRITABLE_PATH_MAX = 64
 
 
@@ -229,19 +229,13 @@ def _path_ok(path):
         and all(seg not in ("", ".", "..") for seg in path.split("/"))
 
 
-def check_writable(manifest, findings, compiled):
-    """SPEC.md 16.12's `writable`: an array of paths, each at most 64 bytes, a
-    folder ending in '/'. An entry that breaks the rule declares nothing on
-    any host, which is worth an error; on a Lua cart the field means nothing
-    (SPEC.md 12.9)."""
+def check_writable(manifest, findings):
+    """SPEC.md 16.12's `writable`, a Lua cart's and a compiled cart's alike
+    (SPEC.md 9.1): an array of paths, each at most 64 bytes, a folder ending
+    in '/'. An entry that breaks the rule declares nothing on any host, which
+    is worth an error."""
     w = manifest.get("writable")
     if w is None:
-        return findings
-    if not compiled:
-        findings.append(("warn", "manifest.writable",
-                         "writable is a compiled cart's (SPEC.md 16.12); a Lua cart "
-                         "keeps its state in pmem (SPEC.md 9, 12.9), and every host "
-                         "ignores this field on one"))
         return findings
     if not isinstance(w, list):
         findings.append(("error", "manifest.writable",
@@ -342,7 +336,7 @@ def check_cart(cart, files=None, findings=None):
     report be about the real file rather than a re-serialization."""
     findings = [] if findings is None else findings
     check_manifest(cart.manifest, findings)
-    check_writable(cart.manifest, findings, False)
+    check_writable(cart.manifest, findings)
     # Every script, not just the authored one: SPEC.md 4 runs them all, so a
     # prologue that reaches past the sandbox is the cart reaching past it.
     check_source("\n".join(text for _, text in cart.sources), cart.manifest,
@@ -455,7 +449,7 @@ def check_wasm_files(files, findings=None):
         findings.append(("error", "manifest", "%s must be a JSON object" % MANIFEST))
         return findings
     check_manifest(manifest, findings)
-    check_writable(manifest, findings, True)
+    check_writable(manifest, findings)
     findings.append(("info", "manifest.runtime",
                      'runtime "wasm" is SPEC.md 16, an optional binding: a console '
                      "without it refuses this cart cleanly"))

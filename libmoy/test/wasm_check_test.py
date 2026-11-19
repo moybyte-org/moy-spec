@@ -237,11 +237,11 @@ def cases():
     if [c for lvl, c, _ in mw.check_module(writer, dict(m2, writable=["s/"]), [])
             if lvl == "warn"]:
         fail("write imported with a writable path: want no warning")
-    lua = mc.check_writable({"writable": ["saves/"]}, [], False)
-    if [c for lvl, c, _ in lua] != ["manifest.writable"] or lua[0][0] != "warn":
-        fail("writable on a Lua cart: want a warning, got %s" % lua)
+    lua = mc.check_writable({"writable": ["saves/", "options.cfg"]}, [])
+    if lua:
+        fail("writable on any cart (SPEC.md 9.1): want no finding, got %s" % lua)
     else:
-        print("  ok   writable on a Lua cart is a warning")
+        print("  ok   writable declares a Lua cart's files as a compiled cart's")
 
 
 def the_table_is_readable():

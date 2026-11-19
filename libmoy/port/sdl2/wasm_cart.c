@@ -13,7 +13,8 @@
  * which is host policy and nothing a cart can observe. A cart's par items
  * run on lanes over POSIX threads (port/moy_lanes.c), one for each core the
  * machine has beside the one the cart runs on, up to the binding's limit.
- * Its written files are kept in the folder main.c names (port/moy_files.c).
+ * Its files -- its folder for `read`, and the written ones, kept in the
+ * folder main.c names -- are port/moy_files.c's.
  */
 
 #include <stdio.h>
@@ -67,36 +68,6 @@ static int runtime(void)
     if (moy_wasm_register(natives) != 0) return 0;
     runtime_up = 1;
     return 1;
-}
-
-/* The cart's own files, and nothing else. The binding has already held the
- * name inside the folder, so joining it to the folder cannot leave it. */
-static uint32_t cart_read(void *user, const char *name, uint32_t offset,
-                          uint8_t *dst, uint32_t len)
-{
-    wasm_cart *c = (wasm_cart *)user;
-    char path[CART_PATH + 260];
-    FILE *f;
-    long size;
-    uint32_t got = 0;
-    snprintf(path, sizeof path, "%s/%s", c->dir, name);
-    f = fopen(path, "rb");
-    if (!f) return 0;
-    /* A name that opens and will not read -- a folder, where the system opens
-     * one -- is not a file of the cart's, and reads as absent. */
-    if (fgetc(f) == EOF && ferror(f)) {
-        fclose(f);
-        return 0;
-    }
-    if (fseek(f, 0, SEEK_END) == 0 && (size = ftell(f)) >= 0
-        && (unsigned long)size > offset) {
-        uint32_t left = (uint32_t)((unsigned long)size - offset);
-        if (len == 0) got = left;
-        else if (fseek(f, (long)offset, SEEK_SET) == 0)
-            got = (uint32_t)fread(dst, 1, len < left ? len : left, f);
-    }
-    fclose(f);
-    return got;
 }
 
 /* A desktop has no reason to stop at SPEC.md 1.1's one layer; the binding's
@@ -220,8 +191,6 @@ wasm_cart *wasm_cart_open(const wasm_cart_config *cfg, char *err, size_t errlen)
     moy_srand(&c->con, cfg->seed);
 
     snprintf(c->dir, sizeof c->dir, "%s", cfg->dir);
-    c->w.read = cart_read;
-    c->w.read_user = c;
     c->w.snd = cfg->snd;
     c->w.snd_user = cfg->snd_user;
     if (cfg->writable) {

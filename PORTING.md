@@ -395,10 +395,12 @@ without audio leaves the binding's `snd` callback NULL, and the binding drains
 the queue by the host's clock and drops the samples, so the cart sees the same
 backpressure either way.
 
-A compiled cart's files are §16.12's: the paths its manifest declares
-`writable`, kept per cart and outside its folder. libmoy's binding holds every
-path to the declaration and the 1 MiB cap and hands the host four calls
-(`moy_wasm.h`'s `written`, `write`, `erase` and `list`); the host decides where
+A cart's files are §9.1's and §16.12's: the paths its manifest declares
+`writable`, kept per cart and outside its folder. libmoy's bindings hold every
+path to the declaration and the 1 MiB cap and hand the host four calls
+(`written`, `write`, `erase` and `list`, in `moy_wasm.h` for a compiled cart and
+in `moy_host` for a Lua cart, beside `read` for the cart's own folder;
+`moy_files_bind` and `moy_files_bind_host` fill either); the host decides where
 the files live and how it knows one cart from another, which, like `pmem`'s
 keying, is yours. Two things are not: a write is whole or not at all — write a
 new copy beside the old and swap it in, and finish or discard a half-made one

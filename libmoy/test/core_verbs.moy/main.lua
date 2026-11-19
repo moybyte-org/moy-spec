@@ -27,6 +27,8 @@ local CORE = {
   "sfx", "beep", "music", "music_stop", "sound_stop", "volume",
   -- SPEC.md 9, state and utility
   "time", "pmem", "cfg", "rnd", "srand", "flr", "quit",
+  -- SPEC.md 9.1, the cart's files
+  "read", "write", "erase", "list",
   -- SPEC.md 6.1, the 3D verbs
   "tri", "trib", "sspr", "tline",
 }

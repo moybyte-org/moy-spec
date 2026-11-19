@@ -217,6 +217,11 @@ jobs:
       - name: Compiled carts draw the same frames on every host
         run: python3 conformance/wasm_run.py --hosts harness,desktop,browser
 
+      # SPEC.md 9.1's files, a Lua cart run twice on one store, on the same
+      # three hosts.
+      - name: A Lua cart keeps its files on every host
+        run: python3 conformance/lua_files.py --hosts harness,desktop,browser
+
       # 3. And that bundle is what this source builds. emcc is not
       # byte-reproducible across versions, so the wasm is not compared -- step 2
       # judged the committed one directly. The page and the shim are pure

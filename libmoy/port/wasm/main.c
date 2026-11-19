@@ -88,7 +88,7 @@ static int running = 0;
 static int is_wasm = 0;
 static void *binding = NULL;             /* the compiled cart's, from cart.c */
 static char module_name[MOY_NAME_MAX];
-static char writable[1024];              /* the compiled cart's, moy_wasm's form */
+static char writable[1024];              /* the cart's, moy_wasm's form */
 static int pmem_dirty = 0;
 static char title[128] = "moy";
 static char errmsg[512];
@@ -141,8 +141,8 @@ KEEP int moy_web_file(const char *name, const char *data, int len)
     return 0;
 }
 
-/* A compiled cart's `read`: its own files, from the table above. The binding
- * has already held the name inside the cart's folder. */
+/* A cart's `read`: its own files, from the table above. The binding has
+ * already held the name inside the cart's folder. */
 static uint32_t h_read(void *u, const char *name, uint32_t offset,
                        uint8_t *dst, uint32_t len)
 {
@@ -158,7 +158,7 @@ static uint32_t h_read(void *u, const char *name, uint32_t offset,
     return len;
 }
 
-/* -- a compiled cart's written files (SPEC.md 16.12) ---------------------- */
+/* -- a cart's written files (SPEC.md 9.1, 16.12) -------------------------- */
 /* The page keeps them, per cart (Module.moyFiles: page/cart.js's
  * storageFiles, over localStorage). A path crosses as its bytes, one
  * character each, so every path the rule allows is kept as it is. */
@@ -785,6 +785,13 @@ KEEP int moy_web_boot(uint32_t seed)
         return 0;
     }
 
+    if (moy_manifest_writable(manifest, writable, sizeof writable) < 0) writable[0] = 0;
+    con.host.read = h_read;
+    con.host.writable = writable;
+    con.host.written = h_written;
+    con.host.write = h_write;
+    con.host.erase = h_erase;
+    con.host.list = h_list;
     L = luaL_newstate();
     if (!L) { snprintf(errmsg, sizeof errmsg, "no lua_State"); return 1; }
     moy_lua_open(L, &con);

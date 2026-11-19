@@ -242,7 +242,7 @@ exists — every cart written against 64 slots runs unchanged on a 256-slot host
 the reverse.
 
 The boundary the smaller number was defending is still real: a cart wanting more than
-this is probably wanting files, which only a compiled cart has (§12.9, §16.12). It
+this is probably wanting files, which every cart may keep (§9.1, §12.9). It
 just does not sit at 64. What runs past it is the ordinary case, a flag or a star count per
 level, not a cart smuggling in a save format.
 
@@ -436,8 +436,9 @@ finishes one, so a busier core takes fewer.
 ### Writable files
 
 The compiled tier's ports save as files, so a compiled cart keeps files: the paths
-its manifest declares, inside its own namespace (§16.12; Lua's answer is §12.9).
-Decided 2026-10-03, with the rest of this section.
+its manifest declares, inside its own namespace (§16.12). Decided 2026-10-03, with
+the rest of this section; a Lua cart holds the same verbs since 2026-11-18 (§9.1,
+§12.9).
 
 **Whole files, written atomically.** A write replaces a file, never a range of one.
 Atomic comes free that way — a host writes the new copy beside the old and swaps it

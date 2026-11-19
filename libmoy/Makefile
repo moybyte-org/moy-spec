@@ -35,7 +35,7 @@ LUA_OBJ  := $(LUA_SRC:.c=.o)
 LUA_CFLAGS := -std=c99 -O2 -w -I$(LUA_DIR)
 RUNCART  := build/run_cart
 
-.PHONY: all clean data conform conform-lua test lua play audio-test p8-carts float-fold sources-test wasm-check wasm-test wasm-table wamr compiled-test compiled-test-offline cover-test manifest-test sounds-test
+.PHONY: all clean data conform conform-lua lua-files test lua play audio-test p8-carts float-fold sources-test wasm-check wasm-test wasm-table wamr compiled-test compiled-test-offline cover-test manifest-test sounds-test
 
 all: $(LIB) $(REPLAY)
 
@@ -56,7 +56,7 @@ $(REPLAY): test/trace_replay.c $(LIB)
 $(LUA_DIR)/%.o: $(LUA_DIR)/%.c
 	$(CC) $(LUA_CFLAGS) -c $< -o $@
 
-src/moy_lua.o: src/moy_lua.c include/moy.h
+src/moy_lua.o: src/moy_lua.c include/moy.h src/moy_cartpath.h
 	$(CC) $(CFLAGS) -DMOY_WITH_LUA -I$(LUA_DIR) -c $< -o $@
 
 # The PICO-8 machine (src/moy_p8.c): host verbs for ported carts, opt-in,
@@ -64,7 +64,7 @@ src/moy_lua.o: src/moy_lua.c include/moy.h
 src/moy_p8.o: src/moy_p8.c include/moy.h src/moy_pixel.h
 	$(CC) $(CFLAGS) -DMOY_WITH_LUA -I$(LUA_DIR) -c $< -o $@
 
-$(RUNCART): test/run_cart.c src/moy_lua.o src/moy_p8.o $(LUA_OBJ) $(LIB)
+$(RUNCART): test/run_cart.c port/moy_files.c src/moy_lua.o src/moy_p8.o $(LUA_OBJ) $(LIB)
 	@mkdir -p build
 	$(CC) $(CFLAGS) -DMOY_WITH_LUA -I$(LUA_DIR) $^ $(LDLIBS) -o $@
 
@@ -103,6 +103,12 @@ conform-565:
 conform-lua: $(RUNCART)
 	cd $(SPEC) && python3 conformance/run.py --player \
 	  "$(CURDIR)/build/run_cart {cart} {out}"
+
+# SPEC.md 9.1, a Lua cart's files: conformance/lua/files.moy run twice on one
+# store (port/moy_files.c), the second run holding what the first left.
+lua-files: $(RUNCART)
+	cd $(SPEC) && python3 conformance/lua_files.py --player \
+	  "$(CURDIR)/build/run_cart {cart} {out} --files {files}"
 
 # The PORTER, against real PICO-8 carts, on THIS VM. p8_lua_port.py lives in
 # this repository and hosts vendor it, so a bug introduced here is otherwise
@@ -247,7 +253,7 @@ $(WAMR_LIB): $(WAMR_SRC)/.pin-$(WAMR_PIN)
 
 wamr: $(WAMR_LIB)
 
-$(WASMT): test/wasm_test.c src/moy_wasm.c include/moy_wasm.h port/moy_lanes.c port/moy_lanes.h \
+$(WASMT): test/wasm_test.c src/moy_wasm.c src/moy_cartpath.h include/moy_wasm.h port/moy_lanes.c port/moy_lanes.h \
           port/moy_files.c port/moy_files.h port/moy_manifest.h $(SRC) include/moy.h $(WAMR_LIB)
 	$(CC) $(CFLAGS) -DMOY_PIXEL_RGB565 -DMOY_WASM \
 	  -isystem $(WAMR_SRC)/core/iwasm/include \
@@ -291,9 +297,11 @@ PLAY_WASM_OBJ  := $(P565)/moy_canvas.o $(P565)/moy_sprite.o $(P565)/moy_wasm.o \
                   $(P565)/wasm_cart.o $(P565)/moy_lanes.o $(P565)/moy_files.o
 PLAY_WASM_LINK := $(WAMR_LIB) $(WAMR_LIBS)
 PLAY_WASM_DEF  := -DMOY_PLAY_WASM
+else
+PLAY_FILES     := port/moy_files.c
 endif
 
-$(P565)/%.o: src/%.c include/moy.h include/moy_wasm.h src/moy_pixel.h port/moy565.h \
+$(P565)/%.o: src/%.c include/moy.h include/moy_wasm.h src/moy_pixel.h src/moy_cartpath.h port/moy565.h \
              $(WAMR_SRC)/.pin-$(WAMR_PIN)
 	@mkdir -p $(P565)
 	$(CC) $(P565_CFLAGS) -c $< -o $@
@@ -314,11 +322,11 @@ $(P565)/moy_files.o: port/moy_files.c port/moy_files.h include/moy_wasm.h \
 	@mkdir -p $(P565)
 	$(CC) $(P565_CFLAGS) -c $< -o $@
 
-$(PLAY): port/sdl2/main.c port/sdl2/wasm_cart.h port/moy_manifest.h src/moy_lua.o \
+$(PLAY): port/sdl2/main.c port/sdl2/wasm_cart.h port/moy_manifest.h $(PLAY_FILES) src/moy_lua.o \
          src/moy_p8.o $(LUA_OBJ) $(LIB) $(PLAY_WASM_OBJ) $(if $(PLAY_WASM_OBJ),$(WAMR_LIB))
 	@mkdir -p build
 	$(CC) $(CFLAGS) -DMOY_WITH_LUA $(PLAY_WASM_DEF) -I$(LUA_DIR) \
-	  port/sdl2/main.c src/moy_lua.o src/moy_p8.o $(LUA_OBJ) $(PLAY_WASM_OBJ) $(LIB) \
+	  port/sdl2/main.c $(PLAY_FILES) src/moy_lua.o src/moy_p8.o $(LUA_OBJ) $(PLAY_WASM_OBJ) $(LIB) \
 	  $(PLAY_WASM_LINK) $(SDL_FLAGS) $(LDLIBS) -o $@
 
 play: $(PLAY)
@@ -331,7 +339,7 @@ wasm-check:
 	python3 test/wasm_check_test.py
 
 # The wasm import table (wasm-imports.json) is the verb table the Lua
-# binding installs plus the wasm binding's own six, and src/moy_wasm.c
+# binding installs plus the wasm binding's own five, and src/moy_wasm.c
 # registers exactly its rows at its signatures. Parsed, not compiled, so it
 # needs no WAMR.
 wasm-table:
@@ -366,7 +374,7 @@ manifest-test:
 sounds-test:
 	python3 test/sounds_test.py
 
-test: conform conform-lua ext-test sources-test audio-test lowres spr-sweep p8-test p8-carts wasm-check wasm-table compiled-test-offline cover-test manifest-test sounds-test
+test: conform conform-lua lua-files ext-test sources-test audio-test lowres spr-sweep p8-test p8-carts wasm-check wasm-table compiled-test-offline cover-test manifest-test sounds-test
 
 clean:
 	rm -f $(OBJ) $(LUA_OBJ) src/moy_lua.o src/moy_p8.o $(LIB)

@@ -567,6 +567,29 @@ up yet. Your cart runs there. It just runs quietly.
 the host but must land before your cart exits (§9). Pack booleans into bits if
 you need more than 256 facts; do not expect to store a string.
 
+When a save outgrows that — a level the player built, a settings table, three
+save slots — keep files (§9.1). The manifest names what the cart may write, a
+folder by its trailing `/`:
+
+```json
+"writable": ["saves/", "options.txt"]
+```
+
+```lua
+if write("saves/slot1", string.pack("<i4i4", level, coins)) ~= 0 then
+  msg = "save failed"                     -- the console is full: say so, play on
+end
+local s = read("saves/slot1")             -- "" before the first save
+if #s > 0 then level, coins = string.unpack("<i4i4", s) end
+for i, path in ipairs(list("saves/")) do print(path, 4, 8 * i) end
+erase("saves/slot1")
+```
+
+`write` swaps in the new file whole, so a save is never half old and half new,
+and anything but 0 means it did not happen: §9.1 lists the answers. Since `read`
+prefers what the cart wrote, a shipped `options.txt` is a default the player's
+first change replaces and `erase` restores.
+
 `config.json` + `cfg(key, default)` is the surface you expose to a person who
 will never open `main.lua`. Difficulty, enemy counts, an attract mode. It is
 your cart's tuning file, not a system feature, and nothing enforces its shape —

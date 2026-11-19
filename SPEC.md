@@ -4,7 +4,7 @@
 > describes a console that exists and runs games today, not a design sketch.
 > 0.4 adds the WebAssembly binding (§16), a second way to write a cart, which is
 > optional: a host implements it or refuses its carts; covers (§3.6), a cart's
-> picture in a list; and a compiled cart's files, kept across runs (§16.12).
+> picture in a list; and a cart's files, kept across runs (§9.1, §16.12).
 > Decisions worth arguing about are collected in §12 with their reasoning.
 
 **moy** is a virtual console: a fixed raster, a fixed palette, a fixed set of
@@ -42,7 +42,7 @@ tick model, the sandbox ceiling, the audio model, the cart package layout.
 optional extension in §10, filesystem access, app install/lifecycle, anything a cart
 could use to reach the host system. A cart draws, reads input, plays sound, and saves
 a little state. That constraint is what makes the same cart run on a handheld, a
-desktop simulator, and someone else's OS. A compiled cart's writable files (§16.12)
+desktop simulator, and someone else's OS. A cart's writable files (§9.1, §16.12)
 are inside it: paths in the cart's own namespace, which the host keeps where it
 likes, never a path of the host's.
 
@@ -235,7 +235,7 @@ Lua; §16.1 says what changes.
 | `extensions` | no | optional features required — see §10 |
 | `runtime` | no | which language binding `main` is written in, default `"lua"` — see §15 |
 | `icon` | no | sheet tiles to show this cart by in a list — see §3.4 |
-| `writable` | no | a compiled cart's paths it may write — see §16.12 |
+| `writable` | no | the paths the cart may write — see §9.1 and §16.12 |
 | `description` | no | a sentence or two for a launcher or a store — see §3.7 |
 | `genre` | no | one value from a fixed list — see §3.7 |
 | `tags` | no | short lowercase words a genre does not say — see §3.7 |
@@ -1125,11 +1125,47 @@ on the same host is the same sequence, every time.
 to 2 147 483 647), persisted per cart. That is exactly what §4.2 makes a Lua integer,
 which is where every stored value comes from and returns to — a wider slot would
 accept numbers the cart could not read back. Hosts MAY defer the write; they MUST
-persist before the cart exits. A compiled cart may also keep files (§16.12); a Lua
-cart's state is these slots alone (§12.9).
+persist before the cart exits. A cart with more to keep than 256 integers keeps
+files (§9.1).
 
 `config.json` is a flat map of values a person can edit without touching code — the
 cart's own tuning surface, not a system feature.
+
+### 9.1 Files — `read`, `write`, `erase` and `list`
+
+| verb | effect |
+|---|---|
+| `read(name, offset, len)` | the bytes of the cart's own file `name`, as a string |
+| `write(path, data)` | replace the cart's written copy of `path` with the string `data` |
+| `erase(path)` | remove the written copy of `path` |
+| `list(prefix)` | the paths of the cart's files that begin with `prefix`, as a sequence |
+
+A cart's files are one namespace: every file in its folder, and the files it
+writes at the paths its manifest's `writable` declares. These four are the
+WebAssembly binding's `read` (§16.6) and `write`, `erase` and `list` (§16.12) in
+Lua's shape, under the same rules: the same path rule, a writable path of at most
+64 bytes, a file of at most 1 MiB, the same answers, a write that is atomic and
+kept when `write` returns, and no budget — any write may answer -2 when the host
+runs out of room, and the cart says the save failed and plays on.
+
+- **`read`** returns the file from byte `offset` (default 0, counted from 0),
+  at most `len` bytes (default: the rest). A writable path's written copy is read
+  before the file the cart shipped. An absent name, a name outside the cart's
+  folder, or an offset at or past the end reads `""`: as in §16.6, a cart cannot
+  tell a missing file from an empty one.
+- **`write`** answers `0` written, `-1` when `path` is malformed, longer than 64
+  bytes or not declared writable, `-2` when the host has no room or `data` is over
+  1,048,576 bytes, and `-3` when the host's storage failed.
+- **`erase`** answers `0`, or `-1` when there was no written copy or `path` is
+  not writable. `read` then answers the shipped file again, or `""`.
+- **`list`** returns every path at once, in bytewise order, each once — a path
+  both shipped and written included — where §16.12's `list` copies one per index.
+  `prefix` is bytes, not a folder, and defaults to `""`, everything.
+
+`pmem` stays the place for a score: a slot is one call and no format. Files are
+for the rest — a level a player built, a settings table, a save that outgrows 256
+integers — and the cart chooses their format; a string is bytes (§4.2), so
+`string.pack` and `string.unpack` read and write them.
 
 ---
 
@@ -1379,19 +1415,25 @@ own verbs are globals too. The second is real, and its answer is an alias at the
 of the file that uses the name (`local spr = spr`): a line a person can read and a
 converter can write.
 
-### 12.9 — Only a compiled cart writes files.
+### 12.9 — A cart writes files at the paths it declares.
 
-*Decided 2026-10-03.* A compiled cart declares the paths it writes and keeps files
-there (§16.12); a Lua cart keeps §9's 256 integers and nothing else. The compiled
-tier exists for ported engines and emulators, and those save as files: Doom's save
-slots run to tens of kilobytes and its settings are a text file, which a kilobyte
-of integers cannot hold. A Lua cart is written for this console, and a small fixed
-save is part of what keeps it small — a high score, a level reached, a flag per
-stage. **Cost:** a Lua cart that outgrows 256 integers has nowhere to go but the
-compiled tier. The pair is shaped so Lua could take it later — a manifest field and
+*Decided 2026-10-03; opened to Lua 2026-11-18.* A cart declares the paths it writes
+and keeps files there (§9.1, §16.12). The compiled tier came first, for ported
+engines and emulators, which save as files: Doom's save slots run to tens of
+kilobytes and its settings are a text file, which a kilobyte of integers cannot
+hold. Lua kept §9's 256 integers alone, on the argument that a cart written for
+this console saves small — a high score, a level reached, a flag per stage — and
+the pair was shaped so Lua could take it later: a manifest field and
 `read`/`write` over the cart's own namespace, nothing in either particular to
-WebAssembly — and it will when a real Lua cart needs it. — *RATIONALE, "Writable
-files".*
+WebAssembly.
+
+*2026-11-18:* a Lua cart needed it (moybyte#261), and Lua took the four verbs
+with the names, limits and answers the compiled tier has, in Lua's shape: a
+string where the compiled form passes a pointer and a length, and `list`'s whole
+listing as one table. **Cost:** four more names in a Lua cart's globals (a cart
+that defines its own `list` still has it, as with any global it defines), and a
+host keeps a Lua cart's files as it keeps a compiled cart's. —
+*RATIONALE, "Writable files".*
 
 ### 12.10 — A closed list of genres, an open set of tags.
 
@@ -1578,11 +1620,11 @@ produce the same shape.
 ### 16.3 The import table
 
 **The import table is the verb table.** Every verb the Lua binding installs is one
-import of the same name and the same §6–§9 meaning, and nine exist because this
-binding needs them: `blit` and `blit565` (the framebuffer, §16.5), `read` (the
-cart's own files, §16.6), `target` (drawing into a layer, §16.4), `snd` (the
-sample stream, §16.9), `par` (the cart's own work across the cores, §16.10), and
-`write`, `erase` and `list` (its writable files, §16.12).
+import of the same name and the same §6–§9 meaning, and five exist because this
+binding needs them: `blit` and `blit565` (the framebuffer, §16.5), `target`
+(drawing into a layer, §16.4), `snd` (the sample stream, §16.9) and `par` (the
+cart's own work across the cores, §16.10). §9.1's file verbs are imports in this
+binding's form: `read` (§16.6), and `write`, `erase` and `list` (§16.12).
 `wasm-imports.json` lists every one; a verb the spec gains is a row there before it
 is anything else.
 
@@ -1922,7 +1964,8 @@ handed, and a `blit565` frame is already in the golden's form.
 
 ### 16.12 Writable files — `write`, `erase` and `list`
 
-A compiled cart may keep files. Its manifest declares which paths it writes:
+A cart may keep files — a Lua cart through §9.1's verbs, a compiled cart through
+these. Its manifest declares which paths it writes:
 
 ```json
 { "format": "moy-1", "title": "…", "runtime": "wasm", "memory": 64,
@@ -1996,6 +2039,7 @@ updating or pushing a cart never touches them, an update keeps them, and removin
 the cart removes them. Where they live and how a host knows one cart from another
 are the host's (PORTING.md).
 
-`write`, `erase` and `list` belong to this binding alone: a Lua cart's state is
-`pmem` (§12.9). `conformance/wasm_run.py` runs a scene that writes twice over one
-store, and holds the second run to what the first left.
+A Lua cart holds the same three, and `read`, in Lua's shape (§9.1).
+`conformance/wasm_run.py` runs a scene that writes twice over one store, and holds
+the second run to what the first left; `conformance/lua_files.py` does the same
+for a Lua cart.

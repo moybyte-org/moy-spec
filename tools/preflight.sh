@@ -95,9 +95,13 @@ fi
 if command -v node >/dev/null 2>&1; then
   step "compiled carts, every host" \
     python3 conformance/wasm_run.py --hosts harness,desktop,browser
+  step "a Lua cart's files, every host" \
+    python3 conformance/lua_files.py --hosts harness,desktop,browser
 else
   step "compiled carts, the native hosts" \
     python3 conformance/wasm_run.py --hosts harness,desktop
+  step "a Lua cart's files, the native hosts" \
+    python3 conformance/lua_files.py --hosts harness,desktop
 fi
 
 if [ "${fails}" -ne 0 ]; then

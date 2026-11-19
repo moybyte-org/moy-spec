@@ -1,0 +1,6 @@
+{
+  "format": "moy-1",
+  "id": "moy.lua_files",
+  "title": "Lua scene: files",
+  "writable": ["saves/", "options.cfg"]
+}

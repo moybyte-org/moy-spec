@@ -17,12 +17,15 @@
 #endif
 
 #include "moy_files.h"
+#if defined(MOY_WASM) || defined(MOY_WASM_JS)
+#include "moy_wasm.h"
+#endif
 
 #define PART "~part"
 #define DONE "~done"
 /* A key is at most three characters a byte; a folder path, whatever the
  * host's own is. */
-#define KEY_MAX (MOY_WASM_PATH_MAX * 3 + 1)
+#define KEY_MAX (MOY_FILE_PATH_MAX * 3 + 1)
 #define PATH_MAX_ 1024
 /* How deep `list` walks the cart's folder. */
 #define DEPTH_MAX 16
@@ -230,7 +233,37 @@ void moy_files_close(moy_files *f)
     free(f);
 }
 
-/* -- the binding's four ------------------------------------------------------ */
+/* -- the binding's five ------------------------------------------------------ */
+
+/* The cart's own files, and nothing else. The binding has already held the
+ * name inside the folder, so joining it to the folder cannot leave it. */
+static uint32_t f_read(void *user, const char *name, uint32_t offset,
+                       uint8_t *dst, uint32_t len)
+{
+    moy_files *f = (moy_files *)user;
+    char path[PATH_MAX_];
+    FILE *fp;
+    long size;
+    uint32_t got = 0;
+    if (join(path, sizeof path, f->cart, name, NULL)) return 0;
+    fp = fopen(path, "rb");
+    if (!fp) return 0;
+    /* A name that opens and will not read -- a folder, where the system opens
+     * one -- is not a file of the cart's, and reads as absent. */
+    if (fgetc(fp) == EOF && ferror(fp)) {
+        fclose(fp);
+        return 0;
+    }
+    if (fseek(fp, 0, SEEK_END) == 0 && (size = ftell(fp)) >= 0
+        && (unsigned long)size > offset) {
+        uint32_t left = (uint32_t)((unsigned long)size - offset);
+        if (len == 0) got = left;
+        else if (fseek(fp, (long)offset, SEEK_SET) == 0)
+            got = (uint32_t)fread(dst, 1, len < left ? len : left, fp);
+    }
+    fclose(fp);
+    return got;
+}
 
 static int key_path(const moy_files *f, const char *path, const char *suffix,
                     char *out, size_t n)
@@ -265,9 +298,9 @@ static int32_t f_written(void *user, const char *path, uint32_t offset,
 static int32_t no_room_or_failed(int e)
 {
 #ifdef EDQUOT
-    if (e == EDQUOT) return MOY_WASM_NO_ROOM;
+    if (e == EDQUOT) return MOY_FILE_NO_ROOM;
 #endif
-    return e == ENOSPC ? MOY_WASM_NO_ROOM : MOY_WASM_FAILED;
+    return e == ENOSPC ? MOY_FILE_NO_ROOM : MOY_FILE_FAILED;
 }
 
 /* The bytes on the medium before the file is closed. */
@@ -303,7 +336,7 @@ static int32_t f_write(void *user, const char *path, const uint8_t *data, uint32
     if (!f->dir || key_path(f, path, PART, part, sizeof part)
         || key_path(f, path, DONE, done, sizeof done)
         || key_path(f, path, NULL, target, sizeof target))
-        return MOY_WASM_FAILED;
+        return MOY_FILE_FAILED;
     errno = 0;
     if (!f->made) {
         if (make_dirs(f->dir)) return no_room_or_failed(errno);
@@ -320,10 +353,10 @@ static int32_t f_write(void *user, const char *path, const uint8_t *data, uint32
     remove(done);
     if (rename(part, done) != 0) {
         remove(part);
-        return MOY_WASM_FAILED;
+        return MOY_FILE_FAILED;
     }
     /* From here a crash leaves "~done", which the next open puts in place. */
-    if (replace(done, target) != 0) return MOY_WASM_FAILED;
+    if (replace(done, target) != 0) return MOY_FILE_FAILED;
     sync_dir(f->dir);
     f->stale = 1;
     return 0;
@@ -374,7 +407,7 @@ static void walk(moy_files *f, const char *dir, const char *rel, int depth)
         }
         if (is_dir(p)) {
             if (depth < DEPTH_MAX) walk(f, p, r, depth + 1);
-        } else if (strlen(r) <= MOY_WASM_NAME_MAX) {
+        } else if (strlen(r) <= MOY_FILE_NAME_MAX) {
             add(f, r);
         }
     }
@@ -394,7 +427,7 @@ static void build(moy_files *f)
     if (f->dir) {
         DIR *d = opendir(f->dir);
         struct dirent *e;
-        char path[MOY_WASM_PATH_MAX + 1];
+        char path[MOY_FILE_PATH_MAX + 1];
         while (d && (e = readdir(d)) != NULL)
             if (!decode(e->d_name, path, sizeof path)) add(f, path);
         if (d) closedir(d);
@@ -432,11 +465,25 @@ static int32_t f_list(void *user, const char *prefix, uint32_t index,
     return (int32_t)n;
 }
 
+#if defined(MOY_WASM) || defined(MOY_WASM_JS)
 void moy_files_bind(moy_files *f, moy_wasm *w)
 {
+    w->read = f_read;
+    w->read_user = f;
     w->written = f_written;
     w->write = f_write;
     w->erase = f_erase;
     w->list = f_list;
     w->files_user = f;
+}
+#endif
+
+void moy_files_bind_host(moy_files *f, moy_host *h)
+{
+    h->read = f_read;
+    h->written = f_written;
+    h->write = f_write;
+    h->erase = f_erase;
+    h->list = f_list;
+    h->files_user = f;
 }

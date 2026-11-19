@@ -292,6 +292,18 @@ engines, one binding: they agree on every scene, and that is a statement about
 `libmoy/src/moy_wasm.c` and about the adapters, not an independent witness to
 §16 — the lineage caveat above applies here too.
 
+## A Lua cart's files: `lua_files.py`
+
+`lua/files.moy` is §9.1 as a Lua cart, run twice on one store: the first run
+reads the files it shipped, has every bad write refused (undeclared, the folder
+itself, past 64 bytes, another case) and a write past 1 MiB refused before
+storage, writes, reads back, erases twice and lists in bytewise order; the
+second, as after a restart, finds what the first left and erases it, and the
+shipped files answer again. Every check is an assert, so the protocol is
+§11's with `{files}`, the folder the player keeps the cart's written files in:
+a run passes when it exits 0 with the frame all colour 11. The same three hosts
+run it as the compiled scenes; `make -C libmoy lua-files` runs the harness.
+
 ## Covers: `covers/`
 
 A host that shows covers reads `cover.png` (SPEC.md §3.6), and `covers/` is
