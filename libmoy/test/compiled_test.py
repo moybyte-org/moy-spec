@@ -6,11 +6,11 @@
 
 Offline, it needs nothing but Python: `moy new --wasm` scaffolds a cart whose
 header is libmoy's own moy_cart.h; `moy pack` takes a compiled cart; `moy
-index` writes a carts repository's index, its cover entry and an external
-file's mirror included, and `moy install` installs from it -- an external
-file from its mirror first and its archive after -- refusing an asset that is
-not the one the index names and leaving the destination untouched; `moy push` over serial sends a compiled cart without
-its src/ and shows what the console notes.
+install` installs from a carts repository's index -- ignoring the fields it
+does not read, an external file from its mirror first and its archive after
+-- refusing an asset that is not the one the index names and a runtime moy
+does not run, and leaving the destination untouched; `moy push` over serial
+sends a compiled cart without its src/ and shows what the console notes.
 
 With the toolchain -- $WASI_SDK_PATH, or the pinned wasi-sdk `moy build
 --toolchain` fetches -- it builds both starters (`--jet` fetches Jet at its
@@ -107,7 +107,7 @@ def pack_compiled(tmp):
 
 
 def carts_repo(tmp):
-    """A carts repository with one built cart, then index -> install."""
+    """A carts repository with one built cart, its index, and an install."""
     repo = os.path.join(tmp, "repo")
     cart_dir = os.path.join(repo, "carts", "blink")
     os.makedirs(cart_dir)
@@ -134,89 +134,26 @@ def carts_repo(tmp):
                        "sha256": hashlib.sha256(blob).hexdigest()},
              "files": {n: {"size": len(d), "sha256": hashlib.sha256(d).hexdigest()}
                        for n, d in files.items()}}
-    with open(os.path.join(dist, "build.json"), "w") as f:
-        json.dump(built, f)
-
-    rc, out = moy("index", repo)
-    if rc == 0:
-        fail("moy index wrote a new index with no --name/--home: %s" % out)
-    rc, out = moy("index", repo, "--name", "Test carts",
-                  "--home", "https://example.invalid/carts")
-    if rc != 0:
-        return fail("moy index: %s" % out)
-    with open(os.path.join(repo, "index.json")) as f:
-        index = json.load(f)
-    entry = index["carts"][0]
-    if (index["name"], entry["id"], entry["runtime"], entry["licence"]["spdx"]) != \
-            ("Test carts", "blink", "lua", "MIT") or \
-            entry["assets"][0]["url"] != \
-            "https://example.invalid/carts/releases/download/blink-v1/blink.moy.zip":
-        fail("the index says %r" % entry)
-    if "cover" in entry:
-        fail("a cart with no cover.png has a cover entry: %r" % entry["cover"])
-    rc, out = moy("index", repo)
-    if rc != 0:
-        fail("moy index again, from the index it wrote: %s" % out)
-    ok("moy index writes a carts repository's index.json")
-
-    # The cover is the repository's file, read on every run, built or not.
+    # The index, as a carts repository writes it: the fields moy install
+    # reads, and fields it does not know, which it ignores.
+    with open(os.path.join(cart_dir, "NOTICE"), "rb") as f:
+        notice = f.read()
     with open(os.path.join(ROOT, "conformance", "covers", "indexed_filter4.png"), "rb") as f:
         cover = f.read()
-    with open(os.path.join(cart_dir, "cover.png"), "wb") as f:
-        f.write(cover)
-    os.rename(os.path.join(dist, "build.json"), os.path.join(tmp, "build.json"))
-    rc, out = moy("index", repo)
-    with open(os.path.join(repo, "index.json")) as f:
-        entry = json.load(f)["carts"][0]
-    want = {"url": "carts/blink/cover.png", "size": len(cover),
-            "sha256": hashlib.sha256(cover).hexdigest(), "w": 128, "h": 128}
-    if rc != 0 or entry.get("cover") != want:
-        fail("moy index on a cart not built here gave the cover %r: %s"
-             % (entry.get("cover"), out))
-    os.rename(os.path.join(tmp, "build.json"), os.path.join(dist, "build.json"))
-    with open(os.path.join(ROOT, "conformance", "covers", "size_127x128.png"), "rb") as f:
-        bad = f.read()
-    with open(os.path.join(cart_dir, "cover.png"), "wb") as f:
-        f.write(bad)
-    rc, out = moy("index", repo)
-    if rc == 0 or "moy build" not in out:
-        fail("moy index took a cover outside the profile: %s" % out)
-    with open(os.path.join(cart_dir, "cover.png"), "wb") as f:
-        f.write(cover)
-    rc, out = moy("index", repo)
-    with open(os.path.join(repo, "index.json")) as f:
-        index = json.load(f)
-    entry = index["carts"][0]
-    if rc != 0 or entry.get("cover") != want:
-        fail("moy index on a built cart gave the cover %r: %s" % (entry.get("cover"), out))
-    ok("moy index names the cover beside the licence, built or not, and refuses one "
-       "outside the profile")
-
-    # The mirror: a copy of each release asset beside the index, for a browser.
-    rc, out = moy("index", repo, "--mirror", "releases")
-    with open(os.path.join(repo, "index.json")) as f:
-        asset = json.load(f)["carts"][0]["assets"][0]
-    if rc != 0 or asset.get("mirror") != "releases/blink-v1/blink.moy.zip":
-        fail("moy index --mirror gave %r: %s" % (asset.get("mirror"), out))
-    os.rename(os.path.join(dist, "build.json"), os.path.join(tmp, "build.json"))
-    rc, out = moy("index", repo)
-    os.rename(os.path.join(tmp, "build.json"), os.path.join(dist, "build.json"))
-    with open(os.path.join(repo, "index.json")) as f:
-        asset = json.load(f)["carts"][0]["assets"][0]
-    if rc != 0 or asset.get("mirror") != "releases/blink-v1/blink.moy.zip":
-        fail("moy index without --mirror, on a cart not built here, gave the mirror %r: %s"
-             % (asset.get("mirror"), out))
-    rc, out = moy("index", repo, "--mirror", "../elsewhere")
-    if rc == 0 or "relative" not in out:
-        fail("moy index took a mirror folder outside the site: %s" % out)
-    rc, out = moy("index", repo)
-    with open(os.path.join(repo, "index.json")) as f:
-        index = json.load(f)
-    entry = index["carts"][0]
-    if rc != 0 or entry["assets"][0].get("mirror") != "releases/blink-v1/blink.moy.zip":
-        fail("moy index lost the mirror: %s" % out)
-    ok("moy index names each release asset's mirror under --mirror, built or not, and "
-       "keeps the folder the index already uses")
+    home = "https://example.invalid/carts"
+    entry = {"id": "blink", "name": "Blink", "genre": "nope", "version": 1,
+             "folder": "blink.moy", "runtime": "lua", "memory": None, "chips": [],
+             "moybyte": {"api": 9}, "licence": {
+                 "spdx": "MIT", "name": "MIT License", "url": "carts/blink/NOTICE",
+                 "size": len(notice), "sha256": hashlib.sha256(notice).hexdigest()},
+             "cover": {"url": "carts/blink/cover.png", "size": len(cover),
+                       "sha256": hashlib.sha256(cover).hexdigest(), "w": 128, "h": 128},
+             "source": built["source"], "release": home + "/releases/tag/blink-v1",
+             "assets": [dict(built["asset"], files=built["files"],
+                             url=home + "/releases/download/blink-v1/blink.moy.zip",
+                             mirror="releases/blink-v1/blink.moy.zip")],
+             "external": [], "build": {"commit": built["commit"]}}
+    index = {"version": 1, "name": "Test carts", "home": home, "carts": [entry]}
 
     # The release carries the cover like any other file.
     files["cover.png"] = cover
@@ -235,7 +172,7 @@ def carts_repo(tmp):
     os.makedirs(dest)
     idx = os.path.join(repo, "index.json")
     rc, out = moy("install", "--index", idx, "--list")
-    if rc != 0 or "blink" not in out:
+    if rc != 0 or "blink" not in out or "nope" in out:
         fail("moy install --list: %s" % out)
     rc, out = moy("install", "--index", idx, "blink", dest, "--asset-dir", dist)
     got = sorted(os.listdir(os.path.join(dest, "blink.moy"))) if rc == 0 else None
@@ -247,7 +184,20 @@ def carts_repo(tmp):
     rc, out = moy("install", "--index", idx, "blink", dest, "--asset-dir", dist)
     if rc == 0 or "Refusing" not in out or os.listdir(dest):
         return fail("moy install took an asset that is not the index's: %s" % out)
-    ok("moy install installs from an index and refuses an asset it does not name")
+    ok("moy install installs from an index, ignoring the fields it does not read, and "
+       "refuses an asset it does not name")
+
+    # A runtime moy does not run is refused by name, before anything is fetched.
+    other = json.loads(json.dumps(index))
+    other["carts"][0]["runtime"] = "theme"
+    theme_idx = os.path.join(repo, "theme.json")
+    with open(theme_idx, "w") as f:
+        json.dump(other, f)
+    rc, out = moy("install", "--index", theme_idx, "blink", dest, "--asset-dir", dist)
+    if rc == 0 or "'theme' cart, and moy runs lua and wasm carts" not in out \
+            or os.listdir(dest):
+        return fail("moy install took a cart moy does not run: %s" % out)
+    ok("moy install refuses a cart whose runtime moy does not run")
 
     # The release is canonical; the mirror is where moy install goes when the
     # release does not answer. Here the release is a port nothing listens on and
@@ -306,9 +256,9 @@ def carts_repo(tmp):
 
 
 def external_mirror(tmp):
-    """An external file the repository gives away itself: `moy index` names
-    its mirror from cart.json, and `moy install` takes the bare file from it
-    before the archive, and the archive when the mirror cannot be had."""
+    """An external file the repository gives away itself: the index names its
+    mirror, and `moy install` takes the bare file from it before the archive,
+    and the archive when the mirror cannot be had."""
     import io
     import tarfile
     repo = os.path.join(tmp, "xrepo")
@@ -348,36 +298,32 @@ def external_mirror(tmp):
             z.writestr("dm.moy/" + name, body)
     with open(zpath, "rb") as f:
         blob = f.read()
-    with open(os.path.join(dist, "build.json"), "w") as f:
-        json.dump({"id": "dm", "commit": "0" * 40, "source": "https://example.invalid/dm",
-                   "asset": {"name": "dm.moy.zip", "size": len(blob),
-                             "sha256": hashlib.sha256(blob).hexdigest()},
-                   "files": {n: {"size": len(b), "sha256": hashlib.sha256(b).hexdigest()}
-                             for n, b in files.items()}}, f)
-    rc, out = moy("index", repo, "--name", "Test carts", "--home", "https://example.invalid/carts")
+    with open(os.path.join(cart_dir, "NOTICE"), "rb") as f:
+        notice = f.read()
+    with open(os.path.join(cart_dir, "licenses", "game.dat.txt"), "rb") as f:
+        ext_lic = f.read()
+    home = "https://example.invalid/carts"
+    entry = {"id": "dm", "name": "DM", "version": 1, "folder": "dm.moy", "runtime": "lua",
+             "licence": {"spdx": "GPL-2.0-or-later", "name": "GPL", "url": "carts/dm/NOTICE",
+                         "size": len(notice), "sha256": hashlib.sha256(notice).hexdigest()},
+             "source": home + "/tree/0/carts/dm",
+             "assets": [{"name": "dm.moy.zip", "url": home + "/releases/download/dm-v1/dm.moy.zip",
+                         "size": len(blob), "sha256": hashlib.sha256(blob).hexdigest(),
+                         "files": {n: {"size": len(b), "sha256": hashlib.sha256(b).hexdigest()}
+                                   for n, b in files.items()}}],
+             "external": [{"path": "game.dat", "size": len(data),
+                           "sha256": hashlib.sha256(data).hexdigest(),
+                           "mirror": "files/dm/game.dat",
+                           "licence": {"name": ext["licence"]["name"],
+                                       "url": "carts/dm/licenses/game.dat.txt",
+                                       "size": len(ext_lic),
+                                       "sha256": hashlib.sha256(ext_lic).hexdigest()},
+                           "archive": ext["archive"]}]}
+    index = {"version": 1, "name": "Test carts", "home": home, "carts": [entry]}
     idx = os.path.join(repo, "index.json")
-    with open(idx) as f:
-        index = json.load(f)
-    got = index["carts"][0]["external"][0] if rc == 0 else {}
-    if rc != 0 or got.get("mirror") != "files/dm/game.dat" \
-            or list(got) != ["path", "size", "sha256", "mirror", "licence", "archive"]:
-        return fail("moy index gave the external %r: %s" % (got, out))
-    del meta["external"][0]["mirror"]
-    with open(os.path.join(cart_dir, "cart.json"), "w") as f:
-        json.dump(meta, f)
-    os.rename(os.path.join(dist, "build.json"), os.path.join(tmp, "dm-build.json"))
-    rc, out = moy("index", repo)
-    with open(idx) as f:
-        gone = json.load(f)["carts"][0]["external"][0]
-    if rc != 0 or "mirror" in gone:
-        fail("moy index kept a mirror cart.json no longer names: %r %s" % (gone, out))
-    with open(idx, "w") as f:
-        json.dump(index, f)
-    ok("moy index names an external file's mirror where cart.json does, built or not")
 
     # The site: the index, the licences, the bare file at its mirror, and the
     # archive beside them. The release itself is a port nothing listens on.
-    entry = index["carts"][0]
     entry["assets"][0]["url"] = "http://127.0.0.1:9/dm.moy.zip"
     entry["assets"][0]["mirror"] = "releases/dm-v1/dm.moy.zip"
     os.makedirs(os.path.join(repo, "releases", "dm-v1"))
@@ -636,7 +582,7 @@ def main():
         shutil.rmtree(tmp, ignore_errors=True)
     if FAILS:
         sys.exit("compiled carts: %d failure%s" % (len(FAILS), "" if len(FAILS) == 1 else "s"))
-    print("compiled carts: new, build, pack, index and install behave")
+    print("compiled carts: new, build, pack and install behave")
 
 
 if __name__ == "__main__":

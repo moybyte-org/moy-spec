@@ -116,8 +116,9 @@ moy install --index https://moybyte-org.github.io/carts/index.json <id> <carts f
 ```
 
 `moy install` checks every file against the index and asks before it fetches
-anything under another licence. `moy index` writes the index for a repository
-of your own.
+anything under another licence. It installs the carts moy runs, Lua and
+compiled, and reads the fields every carts index has (`cartindex.py` lists
+them), so a repository of your own can publish an index of the same shape.
 
 ## Why this exists
 

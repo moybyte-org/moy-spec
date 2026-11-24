@@ -15,8 +15,8 @@ and whether a host runs it at all (SPEC.md 13): its format level.
     ever refuses the cart.
   * `moy check`'s manifest checks warn on each of those, and on nothing a
     valid manifest says.
-  * cartindex carries the three into an index entry as a host reads them, and
-    check_index holds an entry to the same rules.
+  * `moy install` reads the three in an index entry as a host reads them, and
+    none of them is a reason to refuse the index.
   * the PICO-8 importer writes the reserved tag `pico8` into the manifest of
     every cart it converts, its one record of the conversion.
   * the examples, which show the fields in use, draw no finding for them.
@@ -180,12 +180,6 @@ def checking():
 
 
 def index():
-    man = {"format": "moy-1", "title": "T", "description": "Line\none.",
-           "genre": "Puzzle", "tags": ["pico8", "BAD", "pico8"]}
-    expect("listing", cartindex.listing(man),
-           {"description": "Line one.", "tags": ["pico8"]})
-    expect("nothing to list", cartindex.listing({"format": "moy-1"}), {})
-
     def problems(**fields):
         entry = {"id": "a", "name": "A", "folder": "a.moy", "runtime": "lua",
                  "version": 1, "licence": {"url": "l", "size": 1, "sha256": "0" * 64},
@@ -200,22 +194,7 @@ def index():
     for bad in ({"genre": "shmup"}, {"genre": None}, {"tags": ["A"]}, {"tags": []},
                 {"tags": ["a", "a"]}, {"tags": "a"}, {"description": ""},
                 {"description": "x" * 241}, {"tags": ["t%d" % i for i in range(9)]}):
-        if len(problems(**bad)) != 1:
-            FAIL.append("check_index passed or over-reported %r: %r" % (bad, problems(**bad)))
-
-    # moy index writes them after the name, read from the manifest every run.
-    tmp = tempfile.mkdtemp(prefix="moy-manifest-")
-    try:
-        os.makedirs(os.path.join(tmp, "carts", "a"))
-        with open(os.path.join(tmp, "carts", "a", "manifest.json"), "w") as f:
-            json.dump(man, f)
-        entry = cartindex.with_listing(tmp, {"id": "a", "name": "A", "genre": "rpg",
-                                             "version": 1})
-        expect("with_listing", list(entry.items()),
-               [("id", "a"), ("name", "A"), ("description", "Line one."),
-                ("tags", ["pico8"]), ("version", 1)])
-    finally:
-        shutil.rmtree(tmp)
+        expect("check_index on %r" % bad, problems(**bad), [])
 
 
 def importer():
@@ -281,7 +260,7 @@ def main():
     if FAIL:
         return 1
     print("manifest: format levels compared as SPEC.md 13 says; description, genre "
-          "and tags read, checked, indexed and imported as SPEC.md 3.7 says")
+          "and tags read, checked, installed from an index and imported as SPEC.md 3.7 says")
     return 0
 
 

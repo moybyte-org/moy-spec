@@ -346,7 +346,7 @@ wasm-table:
 	python3 test/wasm_table_check.py
 
 # The compiled-cart authoring loop (compiled.py, cartindex.py): `moy new
-# --wasm`, `moy pack`, `moy index` and `moy install` with Python alone, then
+# --wasm`, `moy pack` and `moy install` with Python alone, then
 # both starters built with the pinned wasi-sdk (fetched by sha256 once, into
 # moy's data directory), held to SPEC.md 16 and played in moy-play when it is
 # built, and `moy build` refusing what it should. `compiled-test-offline` is
@@ -364,7 +364,7 @@ cover-test:
 	python3 test/cover_test.py
 
 # SPEC.md 13's format levels, and 3.7's description, genre and tags: moycore's
-# reading, `moy check`'s warnings, the index entry cartindex writes and checks,
+# reading, `moy check`'s warnings, how `moy install` reads them in an index,
 # and the importer's reserved `pico8` tag. Python only.
 manifest-test:
 	python3 test/manifest_test.py
