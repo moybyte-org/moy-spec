@@ -60,9 +60,9 @@ def inline(text, ctx):
             out.append(_code(m.group("code")))
         elif m.group("ltext") is not None:
             href = ctx.link(m.group("lhref"))
-            out.append('<a href="%s">%s</a>'
-                       % (html.escape(href, quote=True),
-                          inline(m.group("ltext"), ctx)))
+            label = inline(m.group("ltext"), ctx)
+            out.append(label if href is None else '<a href="%s">%s</a>'
+                       % (html.escape(href, quote=True), label))
         elif m.group("b") is not None:
             out.append("<strong>%s</strong>" % inline(m.group("b"), ctx))
         elif m.group("i") is not None:
@@ -70,8 +70,9 @@ def inline(text, ctx):
         elif m.group("url") is not None:
             url = m.group("url").rstrip(".,;:")
             tail = m.group("url")[len(url):]
-            out.append('<a href="%s">%s</a>' % (html.escape(url, quote=True),
-                                                html.escape(url)))
+            href = ctx.link(url)
+            out.append(html.escape(url) if href is None else '<a href="%s">%s</a>'
+                       % (html.escape(href, quote=True), html.escape(url)))
             out.append(html.escape(tail))
         else:
             num = m.group("sec")
