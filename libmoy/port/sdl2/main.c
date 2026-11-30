@@ -327,6 +327,29 @@ static char *slurp(const char *path, long *n)
     return b;
 }
 
+/* SPEC.md 8.4: the clips the bank names, each read from the cart into its
+ * slot of one fixed pool (little-endian on disk, so byte by byte) and attached.
+ * A missing file stays silent. Call after every moy_bank_parse. */
+static int16_t clip_pool[MOY_A_CLIP_FILES][MOY_A_CLIP_FRAMES];
+static void load_clips(const char *dir)
+{
+    const char *names[MOY_A_CLIP_FILES];
+    char path[1024];
+    int k, nclips = moy_bank_clips(&bank, names, MOY_A_CLIP_FILES);
+    for (k = 0; k < nclips; k++) {
+        long n = 0, i, frames;
+        unsigned char *b;
+        snprintf(path, sizeof path, "%s/%s", dir, names[k]);
+        b = (unsigned char *)slurp(path, &n);
+        if (!b) continue;
+        frames = n / 2 > MOY_A_CLIP_FRAMES ? MOY_A_CLIP_FRAMES : n / 2;
+        for (i = 0; i < frames; i++)
+            clip_pool[k][i] = (int16_t)(b[2 * i] | b[2 * i + 1] << 8);
+        moy_bank_clip(&bank, names[k], clip_pool[k], (uint32_t)frames);
+        free(b);
+    }
+}
+
 static void load_sheet(const char *dir)
 {
     char path[1024];
@@ -1030,6 +1053,7 @@ int main(int argc, char **argv)
         if (moy_bank_parse(&bank, sounds))
             fprintf(stderr, "moy-play: %s is malformed; playing silent\n", path);
         free(sounds);
+        load_clips(cart);
     }
 
     /* --dump keeps its hands off the cart folder: no save is read or written,
@@ -1282,6 +1306,7 @@ int main(int argc, char **argv)
                             if (moy_bank_parse(&bank, snd))
                                 fprintf(stderr, "moy-play: reload: sounds.json is "
                                                 "malformed; playing silent\n");
+                            load_clips(cart);
                             if (adev) {
                                 moy_audio_init(&audio, &bank, arate);
                                 SDL_UnlockAudioDevice(adev);

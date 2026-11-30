@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""An sfx's optional `name` (SPEC.md 8.1): a label that never changes playback.
+"""An sfx's optional `name` (SPEC.md 8.1), a label that never changes playback,
+and a clip (SPEC.md 8.4), an sfx the cart carries as a recording.
 
   * moycore.Cart keeps sounds.json as written, so a tool that loads and writes
     it back carries every name (an empty one too).
@@ -44,6 +45,47 @@ def sound_findings(bank):
             if code == "sounds.name"]
 
 
+def clip_findings(bank, extra):
+    files = {"manifest.json": json.dumps({"format": "moy-1", "title": "T"}).encode("utf-8"),
+             "main.lua": b"function _draw() cls(0) end\n",
+             "sounds.json": json.dumps(bank).encode("utf-8")}
+    files.update(extra)
+    c = mcart.Cart.from_files(files)
+    return c, [(level, code) for level, code, _ in mcheck.check_cart(c, files)
+               if code == "sounds.clip"]
+
+
+def clip_checks(step):
+    """SPEC.md 8.4: a clip is kept, read and checked; a host plays it silent
+    rather than refusing the cart, so every finding is a warning."""
+    pcm = b"\x00\x10" * 100
+    bank = {"sfx": [{"clip": "clip_00.pcm", "name": "roar"}, {"steps": step},
+                    {"clip": "clip_00.pcm", "loop": True}]}
+    c, found = clip_findings(bank, {"clip_00.pcm": pcm})
+    expect("a clip entry survives the load", c.sounds, bank)
+    expect("the clip's file is the cart's", c.clips, {"clip_00.pcm": pcm})
+    expect("a good clip draws nothing", found, [])
+    expect("clip names", [mcart.clip_name(e) for e in
+                          ({"clip": "a.pcm"}, {"clip": "A.pcm"}, {"clip": "a.wav"},
+                           {"clip": ".pcm"}, {"clip": "a/b.pcm"}, {"clip": 3},
+                           {"clip": "x" * 20 + ".pcm"}, {"clip": "x" * 21 + ".pcm"},
+                           {"steps": step})],
+           ["a.pcm", None, None, None, None, None, "x" * 20 + ".pcm", None, None])
+    expect("a missing file warns",
+           clip_findings(bank, {})[1], [("warn", "sounds.clip")])
+    expect("a bad name warns",
+           clip_findings({"sfx": [{"clip": "Roar.PCM"}]}, {})[1],
+           [("warn", "sounds.clip")])
+    expect("past 2 seconds warns",
+           clip_findings(bank, {"clip_00.pcm": b"\0\0" * (mcart.CLIP_FRAMES + 1)})[1],
+           [("warn", "sounds.clip")])
+    nine = {"sfx": [{"clip": "c%d.pcm" % i} for i in range(9)]}
+    expect("a ninth file warns",
+           clip_findings(nine, dict(("c%d.pcm" % i, pcm) for i in range(9)))[1],
+           [("warn", "sounds.clip")])
+    expect("eight files are loaded", len(mcart.clip_files(nine)), mcart.CLIP_FILES)
+
+
 def main():
     step = [[57, 0, 7]]
     bank = {"sfx": [{"name": "coin", "steps": step},
@@ -75,17 +117,26 @@ def main():
            [("warn", "sounds.name")])
     expect("no bank, no finding", sound_findings({}), [])
 
+    clip_checks(step)
+
     with open(os.path.join(ROOT, "SPEC.md"), encoding="utf-8") as f:
         spec = f.read()
     said = re.search(r"`\"name\"`.*?at\s+most 24 characters", spec, re.S)
     if not said or mcart.SOUND_NAME_MAX != 24:
         FAIL.append("SPEC.md 8.1 does not say %d characters" % mcart.SOUND_NAME_MAX)
+    for said in ("at 11,025 Hz", "at most 22,050 frames (2 seconds)", "at most 8",
+                 "at most 24 bytes"):
+        if said not in re.sub(r"\s+", " ", spec):
+            FAIL.append("SPEC.md 8.4 no longer says %r" % said)
+    if (mcart.CLIP_RATE, mcart.CLIP_FRAMES, mcart.CLIP_FILES, mcart.CLIP_NAME_MAX) \
+            != (11025, 22050, 8, 24):
+        FAIL.append("moycore's clip bounds are not SPEC.md 8.4's")
 
     for line in FAIL:
         print("sounds: " + line)
     if FAIL:
         return 1
-    print("sounds: an sfx name is kept, read and checked as SPEC.md 8.1 says")
+    print("sounds: an sfx name and a clip are kept, read and checked as SPEC.md 8.1 and 8.4 say")
     return 0
 
 

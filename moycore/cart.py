@@ -151,6 +151,44 @@ def sound_name(entry):
     return value[:SOUND_NAME_MAX] if isinstance(value, str) else None
 
 
+# SPEC.md 8.4: a clip, an SFX that is a recording the cart carries.
+CLIP_RATE = 11025            # Hz, signed 16-bit little-endian mono
+CLIP_FRAMES = 22050          # at most 2 seconds play
+CLIP_FILES = 8               # clip files a cart may carry
+CLIP_NAME_MAX = 24           # bytes in the file's name
+
+
+def clip_name(entry):
+    """The file an sfx entry's `clip` names, or None: no clip, or a name past
+    SPEC.md 8.4's rule (the entry is then a silent clip)."""
+    if not isinstance(entry, dict):
+        return None
+    value = entry.get("clip")
+    if not isinstance(value, str) or not value.endswith(".pcm"):
+        return None
+    stem = value[:-4]
+    if not stem or len(value) > CLIP_NAME_MAX:
+        return None
+    for c in stem:
+        if not ("a" <= c <= "z" or "0" <= c <= "9" or c in "_-"):
+            return None
+    return value
+
+
+def clip_files(bank):
+    """The distinct clip files a bank names, in first-named order, at most
+    CLIP_FILES of them: what a host loads (libmoy's moy_bank_clips)."""
+    out = []
+    sfx = bank.get("sfx") if isinstance(bank, dict) else None
+    for entry in sfx if isinstance(sfx, list) else ():
+        name = clip_name(entry)
+        if name is not None and name not in out:
+            if len(out) >= CLIP_FILES:
+                break
+            out.append(name)
+    return out
+
+
 def normalize_genre(value):
     """A manifest `genre`, or None when it is not exactly one of GENRES."""
     return value if isinstance(value, str) and value in GENRES else None
@@ -201,7 +239,8 @@ class Cart:
     and points them at this."""
 
     def __init__(self, manifest, source, sheet=None, tilemap=None,
-                 sounds=None, config=None, name=None, flags=None, sources=None):
+                 sounds=None, config=None, name=None, flags=None, sources=None,
+                 clips=None):
         self.manifest = manifest
         self.source = source
         # SPEC.md 4: every script the host runs, in order, each its own chunk.
@@ -214,6 +253,9 @@ class Cart:
         self.flags = flags if flags is not None else bytearray(512)
         self.sounds = sounds if sounds is not None else {}
         self.config = config if config is not None else {}
+        # SPEC.md 8.4: {file: bytes} of the clips the bank names and the cart
+        # carries (clip_files); a named file it lacks is absent, and plays silent.
+        self.clips = clips if clips is not None else {}
         self.name = name
 
     # -- the manifest fields a host actually reads --------------------------
@@ -421,8 +463,9 @@ class Cart:
             except Exception as exc:
                 raise CartError("manifest palette: %s" % exc)
 
+        clips = dict((n, bytes(files[n])) for n in clip_files(sounds) if n in files)
         return cls(manifest, source, sheet, tilemap, sounds, config, name=name,
-                   flags=flags, sources=sources)
+                   flags=flags, sources=sources, clips=clips)
 
 
 def load_cart(path, **kw):

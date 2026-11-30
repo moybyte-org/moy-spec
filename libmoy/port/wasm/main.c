@@ -337,6 +337,25 @@ static void load_sheet(void)
 
 /* flags.moyflags (SPEC.md 3.5): hex byte pairs in tile order, whitespace
  * ignored; absent or short leaves the rest zero. */
+/* SPEC.md 8.4: the clips the bank names, each read from the cart into its
+ * slot of one fixed pool (little-endian on disk, so byte by byte) and attached.
+ * A missing file stays silent. Call after every moy_bank_parse. */
+static int16_t clip_pool[MOY_A_CLIP_FILES][MOY_A_CLIP_FRAMES];
+static void load_clips(void)
+{
+    const char *names[MOY_A_CLIP_FILES];
+    int k, nclips = moy_bank_clips(&bank, names, MOY_A_CLIP_FILES);
+    for (k = 0; k < nclips; k++) {
+        long n = 0, i, frames;
+        const unsigned char *b = (const unsigned char *)cart_get(names[k], &n);
+        if (!b) continue;
+        frames = n / 2 > MOY_A_CLIP_FRAMES ? MOY_A_CLIP_FRAMES : n / 2;
+        for (i = 0; i < frames; i++)
+            clip_pool[k][i] = (int16_t)(b[2 * i] | b[2 * i + 1] << 8);
+        moy_bank_clip(&bank, names[k], clip_pool[k], (uint32_t)frames);
+    }
+}
+
 static void load_flags(void)
 {
     long n = 0, i = 0;
@@ -706,6 +725,7 @@ KEEP int moy_web_boot(uint32_t seed)
          * is worth saying so -- "my music does not play" is otherwise
          * undebuggable. */
         snprintf(errmsg, sizeof errmsg, "sounds.json is malformed; playing silent");
+    load_clips();
 
     moy_console_init(&con, &canvas, &sheet, &map);
     con.flags = flag_bytes;

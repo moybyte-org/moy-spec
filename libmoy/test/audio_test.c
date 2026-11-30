@@ -126,6 +126,102 @@ static void stream_checks(void)
           "the stream drains at its own rate");
 }
 
+/* SPEC.md 8.4: a clip is an SFX whose sound is the cart's recording. */
+static int16_t clipbuf[MOY_A_CLIP_FRAMES + 100];
+
+static int peak(const int16_t *b, int n)
+{
+    int i, m = 0;
+    for (i = 0; i < n; i++) {
+        int v = b[i] < 0 ? -b[i] : b[i];
+        if (v > m) m = v;
+    }
+    return m;
+}
+
+static void clip_checks(void)
+{
+    static moy_bank bank;
+    static moy_audio a;
+    const char *names[16];
+    uint32_t i;
+    int n;
+
+    check(moy_bank_parse(&bank,
+        "{\"sfx\":[{\"clip\":\"roar.pcm\",\"name\":\"my roar\"},"
+        "{\"steps\":[[57,0,7]]},"
+        "{\"clip\":\"roar.pcm\",\"loop\":true},"
+        "{\"clip\":\"Bad Name.pcm\"},{\"clip\":\"x.wav\"},{\"clip\":7}],"
+        "\"music\":[{\"pattern\":[0]}]}") == 0, "a bank with clips parses");
+    check(bank.nsfx == 6, "a clip entry is an sfx slot");
+    check(bank.sfx[0].is_clip && !strcmp(bank.sfx[0].clip, "roar.pcm")
+          && bank.sfx[0].nsteps == 0, "a clip names its file");
+    check(!bank.sfx[1].is_clip, "a synth sfx is no clip");
+    check(bank.sfx[3].is_clip && !bank.sfx[3].clip[0]
+          && bank.sfx[4].is_clip && !bank.sfx[4].clip[0]
+          && bank.sfx[5].is_clip && !bank.sfx[5].clip[0],
+          "a name past 8.4's rule is a silent clip");
+    n = moy_bank_clips(&bank, names, 16);
+    check(n == 1 && !strcmp(names[0], "roar.pcm"),
+          "the files a bank names are listed once each");
+
+    /* unattached: silence, and the voice frees itself */
+    moy_audio_init(&a, &bank, RATE);
+    moy_audio_sfx(&a, 0, 1);
+    moy_audio_render(&a, buf, RATE / 20);
+    check(rms(buf, RATE / 20) == 0.0f && !a.v[1].owner,
+          "a clip with no frames is silence");
+
+    /* a 0.1 s square at 551.25 Hz: 10 frames high, 10 low, full scale */
+    for (i = 0; i < MOY_A_CLIP_RATE / 10; i++)
+        clipbuf[i] = (i / 10) % 2 ? -32767 : 32767;
+    check(moy_bank_clip(&bank, "roar.pcm", clipbuf, MOY_A_CLIP_RATE / 10) == 2,
+          "attaching reaches every entry naming the file");
+    check(moy_bank_clip(&bank, "none.pcm", clipbuf, 10) == 0,
+          "a file no entry names attaches nowhere");
+
+    moy_audio_init(&a, &bank, RATE);
+    moy_audio_sfx(&a, 0, -1);
+    check(a.v[0].owner == 1, "sfx(n) puts a clip on a channel");
+    moy_audio_render(&a, buf, RATE / 20);
+    {
+        int c = crossings(buf, RATE / 20);
+        /* 551.25 Hz over 0.05 s: ~55 crossings */
+        check(c > 50 && c < 60, "a clip plays at its own rate");
+        check(peak(buf, RATE / 20) > 7500 && peak(buf, RATE / 20) <= 8200,
+              "full scale sounds as the triangle family's peak");
+    }
+    moy_audio_render(&a, buf, RATE / 10);
+    check(!a.v[0].owner, "a clip that does not loop ends with its frames");
+    check(rms(buf + RATE / 20 + 100, RATE / 20 - 100) == 0.0f,
+          "...and is silent after");
+
+    moy_audio_sfx(&a, 2, 3);
+    moy_audio_render(&a, buf, RATE / 2);
+    check(a.v[3].owner == 1 && rms(buf + RATE / 4, RATE / 4) > 1000.0f,
+          "a looping clip keeps playing past its end");
+    moy_audio_sound_stop(&a, 3);
+    check(!a.v[3].owner, "sound_stop ends a clip");
+
+    moy_audio_music(&a, 0, 1);
+    moy_audio_render(&a, buf, RATE / 20);
+    check(a.v[3].owner == 2 && rms(buf, RATE / 20) > 1000.0f,
+          "a music row plays a clip on the channel it claims");
+    moy_audio_music_stop(&a);
+
+    /* past 2 seconds, only 2 seconds play */
+    moy_bank_clip(&bank, "roar.pcm", clipbuf, MOY_A_CLIP_FRAMES + 100);
+    check(bank.sfx[0].frames == MOY_A_CLIP_FRAMES, "a clip plays at most 2 s");
+
+    /* the ninth file on is never listed */
+    check(moy_bank_parse(&bank,
+        "{\"sfx\":[{\"clip\":\"a.pcm\"},{\"clip\":\"b.pcm\"},{\"clip\":\"c.pcm\"},"
+        "{\"clip\":\"d.pcm\"},{\"clip\":\"e.pcm\"},{\"clip\":\"f.pcm\"},"
+        "{\"clip\":\"g.pcm\"},{\"clip\":\"h.pcm\"},{\"clip\":\"i.pcm\"}]}") == 0
+          && moy_bank_clips(&bank, names, 16) == MOY_A_CLIP_FILES,
+          "a cart's clips stop at eight files");
+}
+
 int main(void)
 {
     moy_bank bank;
@@ -359,6 +455,7 @@ int main(void)
     check(rms(buf, RATE / 10) == 0.0f, "no bank renders silence");
 
     stream_checks();
+    clip_checks();
 
     if (failures) {
         fprintf(stderr, "%d audio checks failed\n", failures);

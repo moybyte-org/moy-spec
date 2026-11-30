@@ -25,7 +25,8 @@ from . import palette as _palette
 from . import wasm as _wasm
 from .cart import (FORMAT, VALID_FPS, INPUT_KINDS, ICON_MAX_TILES, CANVAS_SIZES,
                    MANIFEST, SPRITES, MAP, FLAGS, SOUNDS, SOURCES, parse_flags,
-                   _text, DESCRIPTION_MAX, GENRES, TAGS_MAX, TAG_MAX, tag_ok, SOUND_NAME_MAX)
+                   _text, DESCRIPTION_MAX, GENRES, TAGS_MAX, TAG_MAX, tag_ok, SOUND_NAME_MAX,
+                   CLIP_FILES, CLIP_FRAMES, clip_name)
 from .sheet import MAP_MAX, TILE_COUNT, SpriteSheet, TileMap, SheetError
 
 # SPEC.md 4.1: the available Lua standard library is EXACTLY base (minus these),
@@ -343,7 +344,7 @@ def check_cart(cart, files=None, findings=None):
                  findings)
 
     check_assets(cart.sheet, cart.tilemap, findings)
-    check_sounds(cart.sounds, findings)
+    check_sounds(cart.sounds, findings, files)
 
     if files:
         check_cover(files, findings)
@@ -396,11 +397,34 @@ def check_assets(sheet, tm, findings):
     return findings
 
 
-def check_sounds(bank, findings):
+def check_sounds(bank, findings, files=None):
     """SPEC.md 8.1: an sfx `name` outside the rule is a warning, never an
-    error -- a host ignores or cuts it and plays the cart."""
+    error -- a host ignores or cuts it and plays the cart. So is a clip a
+    host plays silent or cut (8.4): a bad file name, a ninth file, and, when
+    `files` is the cart's {name: bytes}, a missing file or one past 2 s."""
     sfx = bank.get("sfx") if isinstance(bank, dict) else None
+    clips = []
     for i, entry in enumerate(sfx if isinstance(sfx, list) else []):
+        if isinstance(entry, dict) and "clip" in entry:
+            name = clip_name(entry)
+            if name is None:
+                findings.append(("warn", "sounds.clip",
+                                 "sfx %d: clip %r is not a file name SPEC.md 8.4 allows, "
+                                 "so it plays silent" % (i, entry["clip"])))
+            elif name not in clips:
+                clips.append(name)
+                if len(clips) > CLIP_FILES:
+                    findings.append(("warn", "sounds.clip",
+                                     "sfx %d: %s is clip file %d; a cart carries at most %d "
+                                     "and the rest play silent (SPEC.md 8.4)"
+                                     % (i, name, len(clips), CLIP_FILES)))
+                elif files is not None and name not in files:
+                    findings.append(("warn", "sounds.clip",
+                                     "sfx %d: the cart has no %s, so it plays silent" % (i, name)))
+                elif files is not None and len(files[name]) // 2 > CLIP_FRAMES:
+                    findings.append(("warn", "sounds.clip",
+                                     "sfx %d: %s is %.2f s; hosts play its first 2 (SPEC.md 8.4)"
+                                     % (i, name, len(files[name]) / 2.0 / 11025)))
         if not isinstance(entry, dict) or "name" not in entry:
             continue
         name = entry["name"]
@@ -480,7 +504,7 @@ def check_wasm_files(files, findings=None):
         if FLAGS in files:
             parse_flags(_text(files[FLAGS]))
         if SOUNDS in files:
-            check_sounds(json.loads(_text(files[SOUNDS])), findings)
+            check_sounds(json.loads(_text(files[SOUNDS])), findings, files)
     except (SheetError, ValueError) as exc:
         findings.append(("error", "assets", str(exc)))
     check_assets(sheet, tm, findings)
