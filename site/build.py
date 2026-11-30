@@ -36,9 +36,11 @@ sys.path.insert(0, HERE)
 
 import md  # noqa: E402  (sibling module, found via the path insert above)
 
-REPO = "https://github.com/moybyte-org/moy-spec"
-IMPL = "https://github.com/moybyte-org/moybyte"
-BRANCH = "main"
+GITHUB = "https://github.com/moybyte-org/"
+IMPL = "https://os.moybyte.com/"
+# The folders a reader takes away whole, served from the site as they are in
+# git, a listing page in each folder and a .zip beside each one in them.
+SERVED = ("examples", "templates")
 # The playable demos, hero first. A GAME leads (it is what makes a visitor stay);
 # the verb tour stays one click away because it doubles as the conformance suite
 # seed. Each is exported into its own folder by moy.py, so what you play is the
@@ -52,9 +54,10 @@ DEMOS = [
 ]
 DEMO_CART = DEMOS[0][1]        # the hero, still linked from the prose
 
-# Root markdown that becomes a page. Everything else that is linked resolves to
-# GitHub, so no repo-relative link is left dangling. `{core}` in a description
-# is filled from SPEC.md's title.
+# Root markdown that becomes a page. A link to anything else in the repository
+# goes to its copy under SERVED, or is text without a link: the site links no
+# file it does not serve. `{core}` in a description is filled from SPEC.md's
+# title.
 PAGES = {
     "SPEC.md": ("spec.html", "Spec",
                 "moy {core} -- the portable console spec: raster, palette, "
@@ -85,7 +88,6 @@ NAV = [("index.html", "Home"), ("guide.html", "Guide"),
        ("compiled.html", "Compiled"), ("porting.html", "Porting"),
        ("pico8.html", "PICO-8"), ("spec.html", "Spec"),
        ("rationale.html", "Rationale"), ("index.html#play", "Play")]
-RELEASE = REPO + "/releases/tag/player-latest"
 
 # Normative data travels with the spec and is served beside it: the palette and
 # the font (SPEC.md 2, 6) and the compiled binding's import table (SPEC.md 16).
@@ -194,18 +196,30 @@ class Ctx:
                 else "spec.html#s%s" % num.replace(".", "-"))
 
     def link(self, href):
-        if re.match(r"^(?:[a-z]+:|//|#)", href):
+        """Where a link goes on the site, or None for text without a link."""
+        if href.startswith(GITHUB):
+            rest = href[len(GITHUB):]
+            if rest.rstrip("/") == "moybyte":
+                return IMPL
+            m = re.match(r"moy-spec(?:/(?:tree|blob)/main/(.+))?/?$", rest)
+            if not m:
+                return None
+            href = m.group(1) or "README.md"
+        elif re.match(r"^(?:[a-z]+:|//|#)", href):
             return href
         target, _, frag = href.partition("#")
         frag = "#" + frag if frag else ""
         key = target.lstrip("./")
+        if key == "README.md":
+            return "index.html" + frag
         if key in PAGES:
             return PAGES[key][0] + frag
         if not target:
             return frag
         disk = os.path.join(ROOT, key)
-        kind = "tree" if os.path.isdir(disk) or key.endswith("/") else "blob"
-        return "%s/%s/%s/%s%s" % (REPO, kind, BRANCH, key.rstrip("/"), frag)
+        if key.split("/")[0] in SERVED and os.path.exists(disk):
+            return key.rstrip("/") + ("/" if os.path.isdir(disk) else "") + frag
+        return None
 
 
 # --- templates ---------------------------------------------------------------
@@ -229,7 +243,6 @@ def nav_html(current):
     for href, label in NAV:
         cls = ' class="on"' if href == current else ""
         out.append('<a href="%s"%s>%s</a>' % (href, cls, label))
-    out.append('<a class="ext" href="%s">GitHub</a>' % REPO)
     return "".join(out)
 
 
@@ -245,8 +258,8 @@ def toc_html(toc):
 
 def page(shell, *, title, desc, body, nav, core, cls="", wordmark=""):
     return fill(shell, TITLE=html.escape(title), DESC=html.escape(desc, quote=True),
-                BODY=body, NAV=nav, CLASS=cls, WORDMARK=wordmark, REPO=REPO,
-                IMPL=IMPL, RELEASE=RELEASE, CORETEXT=html.escape(core))
+                BODY=body, NAV=nav, CLASS=cls, WORDMARK=wordmark,
+                IMPL=IMPL, CORETEXT=html.escape(core))
 
 
 # --- the landing page --------------------------------------------------------
@@ -325,6 +338,64 @@ def demo_cover(cart):
     return path if os.path.isfile(path) else None
 
 
+# --- the folders served as files ---------------------------------------------
+
+LISTING = """<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>moy &mdash; %(name)s</title>
+<link rel="stylesheet" href="%(up)sstyle.css"></head>
+<body><main class="doc"><article>
+<p><a href="%(up)sindex.html">moy</a> / %(crumbs)s</p>
+<h1>%(name)s</h1>
+<ul>
+%(rows)s
+</ul>
+</article></main></body></html>
+"""
+
+
+def serve_tree(out, top):
+    """Copy git's files under `top` to the site, with a listing page in each
+    folder and, beside each folder directly in `top`, a .zip of it."""
+    import zipfile
+    files = subprocess.run(["git", "-C", ROOT, "ls-files", "-z", "--", top],
+                           check=True, capture_output=True, text=True).stdout.split("\0")
+    files = sorted(f for f in files if f)
+    dirs = {}
+    for rel in files:
+        shutil.copyfile(os.path.join(ROOT, rel), _made(os.path.join(out, rel)))
+        parts = rel.split("/")
+        for i in range(1, len(parts)):
+            dirs.setdefault("/".join(parts[:i]), set()).add(
+                parts[i] + ("/" if i < len(parts) - 1 else ""))
+    for child in sorted(c for c in dirs[top] if c.endswith("/")):
+        folder = top + "/" + child.rstrip("/")
+        with zipfile.ZipFile(os.path.join(out, folder + ".zip"), "w",
+                             zipfile.ZIP_DEFLATED) as z:
+            for rel in files:
+                if rel.startswith(folder + "/"):
+                    z.write(os.path.join(ROOT, rel), rel[len(top) + 1:])
+        dirs[top].add(child.rstrip("/") + ".zip")
+    for folder, entries in dirs.items():
+        depth = folder.count("/") + 1
+        parts = folder.split("/")
+        crumbs = " / ".join(
+            ['<a href="%s">%s</a>' % ("../" * (len(parts) - 1 - i), html.escape(p))
+             for i, p in enumerate(parts[:-1])] + [html.escape(parts[-1])])
+        rows = "\n".join('<li><a href="%s">%s</a></li>' % (html.escape(e, quote=True),
+                                                           html.escape(e))
+                         for e in sorted(entries))
+        with open(os.path.join(out, folder, "index.html"), "w", encoding="utf-8") as f:
+            f.write(LISTING % {"name": html.escape(folder), "up": "../" * depth,
+                               "crumbs": crumbs, "rows": rows})
+
+
+def _made(path):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    return path
+
+
 # --- build -------------------------------------------------------------------
 
 def build(out, demo=True):
@@ -379,9 +450,7 @@ def build(out, demo=True):
                        '<img src="%s/cover.png" alt="" width="64" height="64">'
                        % slug if demo_cover(cart) else "", label, sub)
                     for i, (slug, cart, label, sub) in enumerate(DEMOS)),
-                CART=html.escape(DEMO_CART),
-                CARTLINK="%s/tree/%s/%s" % (REPO, BRANCH, DEMO_CART),
-                REPO=REPO, IMPL=IMPL, RELEASE=RELEASE)
+                CART=html.escape(DEMO_CART))
     with open(os.path.join(out, "index.html"), "w", encoding="utf-8") as f:
         f.write(page(shell, title="moy %s — a portable console spec" % core,
                      desc="A small game console that exists as a spec: 320x240, "
@@ -427,6 +496,8 @@ def build(out, demo=True):
 
     for rel in DATA_FILES:
         shutil.copy(os.path.join(ROOT, rel), os.path.join(out, rel))
+    for top in SERVED:
+        serve_tree(out, top)
     with open(os.path.join(out, ".nojekyll"), "w") as f:
         f.write("")
 
