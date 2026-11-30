@@ -193,6 +193,7 @@ mygame.moy/
   sounds.json        optional — the audio bank
   config.json        optional — author-exposed tuning values
   cover.png          optional — the cart's picture in a list (§3.6)
+  clip_00.pcm …      optional — recorded sounds the bank names (§8.4)
   …more .lua         optional — further scripts, listed in `sources` (§4)
 ```
 
@@ -1095,6 +1096,42 @@ bit-identical samples and are not required to — but a host SHOULD implement th
 effect and multi-channel semantics of §8.1, since imported music depends on them
 musically.
 
+### 8.4 Clips — a recorded sound
+
+An SFX may be a **clip**: a short recording the cart carries, in place of steps.
+
+```json
+{ "clip": "clip_00.pcm", "name": "my roar", "loop": false }
+```
+
+`clip` names a file in the cart's folder, beside `sounds.json` (a cart is a flat
+folder, §3): **at most 24 bytes, of `a–z`, `0–9`, `_` and `-`, ending `.pcm`**. The
+file is raw PCM with no header: **signed 16-bit, little-endian, mono, at 11,025 Hz**,
+so its length in frames is its size in bytes over two. One format and no header, for
+`snd`'s reason (§16.9): the host converts, never the cart. 11,025 Hz is half the
+synth's rate and a whole fraction of the common microphone rates, and holds a voice.
+
+A clip holds **at most 22,050 frames (2 seconds)**, and a cart **at most 8** clip
+files (entries may share one). A host plays a longer clip's first 2 seconds; past
+eight files, or past the room the host has (clips are not in §1.1's floor), the
+further clips are silent. `moy check` warns on each.
+
+**A clip is a sound like any other.** Everything that addresses an SFX by its index
+reaches it: `sfx(n, chan)` plays it on one of the four channels by §8's rules
+(round-robin around music, or the channel asked for), a music row may name it, and
+`sound_stop` ends it. A clip plays at its own pitch, once, or over and over while
+`"loop"` is true (the whole clip; `loop_start` does not apply). Its full scale
+sounds as loud as the triangle family's peak at volume 7 (§8.3). Of `filters`, the
+two per-channel settings, `reverb` and `dampen`, apply; `noiz`, `buzz` and `detune`
+shape an oscillator a clip does not have. `speed` and `steps` are ignored on a clip.
+
+**A host that cannot play clips plays them silent**, and so does any host for a clip
+whose file is missing or unreadable; neither is an error, and the cart runs (§8.2).
+A host older than this section parses a clip entry as an SFX without steps — silence
+again. So a clip raises no format level (§13): a host that ignores one still
+conforms. A tool that reads `sounds.json` and writes it back keeps `clip`, and keeps
+the files it names.
+
 ---
 
 ## 9. State and utility
@@ -1458,6 +1495,22 @@ field — the host keeps the scores it records, and a cart keeps its own in `pme
 the same thing a second way. One record of a conversion is enough, and the tag is
 the one a store already filters on; a manifest that still carries `ported_from`
 stays valid, since a host ignores a field it does not know.
+
+### 12.11 — A recorded sound is an SFX the cart carries.
+
+*Decided 2026-12-01.* A child records a roar and wants it in the game. Making the
+recording an entry of the cart's own bank (§8.4) means no new verb: `sfx(n)` plays
+it, a music row can name it, and every tool that lists a cart's sounds lists it. The
+recording travels inside the cart, because carts are shared in person and a cart
+that plays somebody's voice should carry it rather than reach for it.
+
+**Cost:** a clip has no pitch, and a cart with eight two-second clips carries about
+350 KB of them.
+
+**Ruled out:** global sound packs, loaded by a verb from outside the cart — a cart
+that names a pack it does not carry is a cart that breaks when it travels; a pitch
+or rate field — one fixed format keeps every host's loader a copy, and a pitched
+sample is an instrument, which §8.3 does not have.
 
 ---
 
