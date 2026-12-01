@@ -20,7 +20,7 @@
   (import "moy" "fget" (func $fget (param i32 i32) (result i32)))
   (import "moy" "fset" (func $fset (param i32 i32 i32)))
   (import "moy" "btn" (func $btn (param i32 i32) (result i32)))
-  (import "moy" "touch" (func $touch (param i32) (result i32)))
+  (import "moy" "touch" (func $touch (param i32 i32) (result i32)))
   (import "moy" "time" (func $time (result i32)))
   (import "moy" "pmem" (func $pmem (param i32 i32 i32) (result i32)))
   (import "moy" "cfg" (func $cfg (param i32 i32 i32 i32) (result i32)))
@@ -76,9 +76,13 @@
     (call $report (i32.const 7) (i32.load (i32.const 4096)))
     (call $report (i32.const 8) (i32.load (i32.const 4100)))
 
-    ;; input: button a (index 4) is held by the harness; there is no pointer
+    ;; input: button a (index 4) is held by the harness; there is no pointer,
+    ;; and one contact holds slot 2; slot 5 is past the last
     (call $report (i32.const 9) (call $btn (i32.const 4) (i32.const 0)))
-    (call $report (i32.const 10) (call $touch (i32.const 4096)))
+    (call $report (i32.const 10) (call $touch (i32.const 0) (i32.const 4096)))
+    (call $report (i32.const 22) (call $touch (i32.const 2) (i32.const 4096)))
+    (call $report (i32.const 23) (i32.load (i32.const 4100)))
+    (call $report (i32.const 24) (call $touch (i32.const 5) (i32.const 4096)))
 
     ;; cfg: a present key's length, and -1 for an absent one
     (call $report (i32.const 11)

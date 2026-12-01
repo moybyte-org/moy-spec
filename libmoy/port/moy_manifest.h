@@ -30,7 +30,7 @@
 /* SPEC.md 13: the format level the loaders implement, and the level a
  * manifest's `format` names -- "moy-" and a decimal integer from 1, no sign,
  * no leading zero -- or 0 when it names none. */
-#define MOY_FORMAT_LEVEL 1
+#define MOY_FORMAT_LEVEL 2
 static inline long moy_format_level(const char *s)
 {
     long n = 0;
@@ -73,6 +73,20 @@ static inline long moy_manifest_uint(const char *text, const char *key, long dfl
     if (*p < '0' || *p > '9') return dflt;
     v = strtol(p, &end, 10);
     return (*end == '.' || *end == 'e' || *end == 'E' || v < 0) ? dflt : v;
+}
+
+/* The touches at once the manifest's `needs` asks (SPEC.md 7.3), 0 for none. */
+static inline long moy_manifest_needs_touch(const char *text)
+{
+    const char *p = text ? strstr(text, "\"needs\"") : NULL;
+    const char *open, *close;
+    char obj[128];
+    if (!p || (open = strchr(p, '{')) == NULL || (close = strchr(open, '}')) == NULL
+        || (size_t)(close - open) >= sizeof obj)
+        return 0;
+    memcpy(obj, open, (size_t)(close - open));
+    obj[close - open] = 0;
+    return moy_manifest_uint(obj, "touch", 0);
 }
 
 /* The manifest's `palette` (SPEC.md 2.2/3.1): 64 RGB hex strings replacing the

@@ -84,6 +84,18 @@ static int h_btn(void *u, moy_button b, int player)
 
 static uint32_t h_time(void *u) { (void)u; return 1234; }
 
+/* No pointer; one contact, in slot 2. */
+static int h_touch(void *u, int i, int out[4])
+{
+    (void)u;
+    if (i != 2) return 0;
+    out[0] = 41;
+    out[1] = 42;
+    out[2] = 1;
+    out[3] = 1;
+    return 1;
+}
+
 static int32_t h_pmem_get(void *u, int slot) { (void)u; return pmem[slot]; }
 
 static void h_pmem_set(void *u, int slot, int32_t v)
@@ -241,6 +253,7 @@ static void fresh_console(void)
     quit_called = 0;
     con.flags = flags;
     con.host.btn = h_btn;
+    con.host.touch = h_touch;
     con.host.time_ms = h_time;
     con.host.pmem_get = h_pmem_get;
     con.host.pmem_set = h_pmem_set;
@@ -289,7 +302,10 @@ static uint32_t hello(const char *frame_out)
         {7, 7, "camera: the previous x through out"},
         {8, 9, "camera: the previous y through out"},
         {9, 1, "btn(4): a is held"},
-        {10, 0, "touch: nil as 0"},
+        {10, 0, "touch(0): nil as 0"},
+        {22, 1, "touch(2): the contact in slot 2"},
+        {23, 42, "touch(2): its y through out"},
+        {24, 0, "touch(5): past the last slot, nil"},
         {11, 2, "cfg: the value's length"},
         {12, '1', "cfg: the value's first byte"},
         {13, -1, "cfg: an absent key"},

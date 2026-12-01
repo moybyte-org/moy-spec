@@ -36,7 +36,7 @@
     {"name": "btn", "params": ["i32", "i32"], "results": ["i32"], "wamr": "(ii)i", "spec": "§7.3", "notes": "btn(b, player). b indexes SPEC.md 7.3's buttons in its order -- left 0, right 1, up 2, down 3, a 4, b 5, run 6 -- where Lua passes the name; any other index reads 0. Returns 1 or 0."},
     {"name": "btnp", "params": ["i32", "i32"], "results": ["i32"], "wamr": "(ii)i", "spec": "§7.3", "notes": "btnp(b, player). b as for btn. Returns 1 or 0."},
     {"name": "players", "params": [], "results": ["i32"], "wamr": "()i", "spec": "§7.3", "notes": "players(). Always at least 1."},
-    {"name": "touch", "params": ["i32"], "results": ["i32"], "wamr": "(i)i", "spec": "§7.3", "notes": "touch(out). 0 where Lua returns nil (no pointer); otherwise 1, with x, y, tapped, held written at out as four i32 unless out is 0."},
+    {"name": "touch", "params": ["i32", "i32"], "results": ["i32"], "wamr": "(ii)i", "spec": "§7.3", "notes": "touch(i, out). touch() is touch(0, out), the pointer; 1 to 4 are the other contacts by slot. 0 where Lua returns nil (nothing in slot i, or i outside 0-4); otherwise 1, with x, y, tapped, held written at out as four i32 unless out is 0."},
     {"name": "key", "params": ["i32"], "results": ["i32"], "wamr": "(i)i", "spec": "§7.3", "notes": "key(code). code < 0 is key() and returns the last typed code, 0 for none; otherwise 1 or 0."},
     {"name": "keyp", "params": ["i32"], "results": ["i32"], "wamr": "(i)i", "spec": "§7.3", "notes": "keyp(code). code < 0 is keyp() and returns the last typed code, 0 for none; otherwise 1 or 0."},
     {"name": "textmode", "params": ["i32"], "results": [], "wamr": "(i)", "spec": "§7.3", "notes": "textmode(on)."},

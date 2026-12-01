@@ -141,6 +141,16 @@ ext-test: $(EXTT)
 sources-test: $(RUNCART)
 	bash test/sources_test.sh ./$(RUNCART)
 
+# touch(i) through the Lua binding (SPEC.md 7.3): the cart asserts what each
+# slot answers against a scripted contact, and errors -- run_cart exits 1 --
+# on a wrong one. The slots' model is conformance/touch.json's (touch-test).
+touch-lua: $(RUNCART)
+	./$(RUNCART) test/touch.moy build/touch.bin --frames 4 --touch 2:41:42@1-2
+	@echo "touch-lua: touch(i) answers each slot"
+
+touch-test:
+	cd $(SPEC) && python3 libmoy/test/touch_test.py
+
 $(AUDIOT): test/audio_test.c $(LIB)
 	@mkdir -p build
 	$(CC) $(CFLAGS) $< $(LIB) $(LDLIBS) -o $@
@@ -374,7 +384,7 @@ manifest-test:
 sounds-test:
 	python3 test/sounds_test.py
 
-test: conform conform-lua lua-files ext-test sources-test audio-test lowres spr-sweep p8-test p8-carts wasm-check wasm-table compiled-test-offline cover-test manifest-test sounds-test
+test: conform conform-lua lua-files ext-test sources-test touch-lua touch-test audio-test lowres spr-sweep p8-test p8-carts wasm-check wasm-table compiled-test-offline cover-test manifest-test sounds-test
 
 clean:
 	rm -f $(OBJ) $(LUA_OBJ) src/moy_lua.o src/moy_p8.o $(LIB)

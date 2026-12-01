@@ -1,6 +1,7 @@
 /* Run a real .moy cart through libmoy + Lua, and dump the frame.
  *
  *   run_cart <cart-dir> <out.bin> [--frames N] [--hold BTN@FROM-TO,...]
+ *                                 [--touch SLOT:X:Y@FROM-TO,...]
  *                                 [--dt SECONDS] [--files DIR]
  *   MOY_PROFILE=1 run_cart ...   -- also print a Lua line profile at exit
  *
@@ -273,6 +274,48 @@ static int parse_holds(char *spec)
     }
     return 1;
 }
+/* `--touch 2:40:30@5-9` holds a contact in touch() slot 2 at (40, 30) over a
+ * frame range, tapped on its first frame. The slot is the script's: which
+ * slot a host gives a contact is the host's model (SPEC.md 7.3), and what is
+ * exercised here is the binding's -- touch(i) asks the host for slot i, and
+ * an i outside 0..4 never reaches it. */
+static struct { int slot, x, y, from, to; } contacts[HOLD_MAX];
+static int n_contacts;
+
+static int h_touch(void *u, int i, int out[4])
+{
+    int k;
+    (void)u;
+    for (k = 0; k < n_contacts; k++) {
+        if (contacts[k].slot != i || cur_frame < contacts[k].from || cur_frame > contacts[k].to)
+            continue;
+        out[0] = contacts[k].x;
+        out[1] = contacts[k].y;
+        out[2] = cur_frame == contacts[k].from;
+        out[3] = 1;
+        return 1;
+    }
+    return 0;
+}
+
+/* "2:40:30@5-9,1:0:0@3-3" */
+static int parse_contacts(char *spec)
+{
+    char *item = strtok(spec, ",");
+    while (item && n_contacts < HOLD_MAX) {
+        int slot, x, y, from, to;
+        if (sscanf(item, "%d:%d:%d@%d-%d", &slot, &x, &y, &from, &to) != 5) return 0;
+        contacts[n_contacts].slot = slot;
+        contacts[n_contacts].x = x;
+        contacts[n_contacts].y = y;
+        contacts[n_contacts].from = from;
+        contacts[n_contacts].to = to;
+        n_contacts++;
+        item = strtok(NULL, ",");
+    }
+    return 1;
+}
+
 static int  h_players(void *u)                  { (void)u; return 1; }
 static uint32_t h_time(void *u)                 { (void)u; return 0; }
 static int32_t h_pmem_get(void *u, int s)       { (void)u; return pmem_slots[s]; }
@@ -444,12 +487,19 @@ int main(int argc, char **argv)
                 return 2;
             }
         }
+        else if (!strcmp(argv[i], "--touch") && i + 1 < argc) {
+            if (!parse_contacts(argv[++i])) {
+                fprintf(stderr, "run_cart: bad --touch (want \"2:40:30@5-9\")\n");
+                return 2;
+            }
+        }
         else if (!cart) cart = argv[i];
         else out = argv[i];
     }
     if (!cart || !out) {
         fprintf(stderr, "usage: run_cart <cart-dir> <out.bin> [--frames N]"
-                        " [--hold a@30-34,right@90-150] [--dt 0.008]"
+                        " [--hold a@30-34,right@90-150] [--touch 2:40:30@5-9]"
+                        " [--dt 0.008]"
                         " [--files DIR]\n");
         return 2;
     }
@@ -474,6 +524,7 @@ int main(int argc, char **argv)
     con.host.btn = h_btn;
     con.host.btnp = h_btnp;
     con.host.players = h_players;
+    con.host.touch = h_touch;
     con.host.time_ms = h_time;
     con.host.pmem_get = h_pmem_get;
     con.host.pmem_set = h_pmem_set;

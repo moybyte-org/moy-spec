@@ -82,6 +82,7 @@ wasm/golden/         their RGB565 goldens
 covers/              cover files and the verdict a reader must reach (below)
 listing.json         manifest fields and the description, genre and tags read from them
 format.json          a manifest's format against a host's level, and the verdict
+touch.json           touch contacts tick by tick, and what touch(0) .. touch(4) answer
 ```
 
 | scene | what fails here and nowhere else |
@@ -345,6 +346,23 @@ number in place of the string.
 
 ```
 make -C libmoy manifest-test                   # moycore, moy-play and the browser player's module against them
+```
+
+## Touch slots: `touch.json`
+
+A host with a touch screen hands a cart each finger in a slot (SPEC.md §7.3):
+the pointer in `touch(0)`, the others in the lowest free of 1 to 4, each kept
+from press to lift. `touch.json` is that model's suite: each case is a run of
+ticks, and before each the contacts down (`[id, x, y]`, in press order) and
+those that pressed and lifted since the last tick (`taps`) go in; after it,
+`touch(0)` .. `touch(4)` must be the case's `[x, y, tapped, held]`, `null`
+for nil. The cases are the rule's edges: a lift that is never a jump, a slot
+kept across another's lift, a hole, a sixth finger, a tap between ticks, and a
+place clamped to the canvas.
+
+```
+make -C libmoy touch-test                      # moycore against them
+make -C libmoy touch-lua                       # the Lua binding asks the host for slot i
 ```
 
 ## Listing: `listing.json`

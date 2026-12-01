@@ -27,6 +27,7 @@ Run by `make manifest-test`.
 """
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -44,7 +45,8 @@ from moycore import check as mcheck                           # noqa: E402
 
 FAIL = []
 PLAYER = os.path.join(os.path.dirname(HERE), "build", "moy-play")
-PLAYER_LEVEL = 1
+with open(os.path.join(ROOT, "libmoy", "port", "moy_manifest.h"), encoding="utf-8") as _f:
+    PLAYER_LEVEL = int(re.search(r"#define MOY_FORMAT_LEVEL (\d+)", _f.read()).group(1))
 WEB_CONFORM = os.path.join(ROOT, "libmoy", "port", "wasm", "conform.mjs")
 WEB_MODULE = os.path.join(ROOT, "runner", "moy.mjs")
 

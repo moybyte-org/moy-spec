@@ -980,6 +980,13 @@ int main(int argc, char **argv)
         free(manifest);
         return 2;
     }
+    /* SPEC.md 7.3: this player reads no pointer, so a console like it would
+     * refuse a cart that needs touches. It is the author's, and runs the cart
+     * anyway, saying so. */
+    if (moy_manifest_needs_touch(manifest) > 0)
+        fprintf(stderr, "moy-play: this cart needs %ld touches at once and this player "
+                        "reads no pointer: touch() is nil (SPEC.md 7.3)\n",
+                moy_manifest_needs_touch(manifest));
     moy_manifest_str(manifest, "runtime", runtime_s, sizeof runtime_s);
     /* SPEC.md 3.1: a runtime this player lacks is refused, never guessed at. */
     is_wasm = !strcmp(runtime_s, "wasm");

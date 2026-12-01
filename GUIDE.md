@@ -532,6 +532,12 @@ List what you read in the manifest's `"input"` so a host can draw soft controls
 and warn a player up front — but it is never a requirement, and buttons alone
 must be enough.
 
+On a touch screen `touch(1)` to `touch(4)` are the other fingers down, each in
+its slot from press to lift, and nil where a host has one pointer. A game that
+cannot be played without them — two players on one screen, a finger each —
+says so with `"needs": {"touch": 2}` and `"format": "moy-2"`, and a console
+with fewer touches refuses it up front rather than leave player two dead.
+
 **The host owns exit.** Do not draw a QUIT button because you think the player
 needs one; they can always leave. `quit()` is for ending your *own* cart — a
 menu's exit row, a game-over screen — and it is mandatory only if you hold

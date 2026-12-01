@@ -450,11 +450,13 @@ static void h_pmem_set(void *u, int s, int32_t v)
 static void h_quit(void *u) { (void)u; running = 0; }
 
 /* SPEC.md 7.3: x, y, TAPPED, HELD -- and nil only when the platform has no
- * pointer at all. A browser always has one (mouse, pen or finger), so this
- * always answers; a cart that wants "is anything touching" reads `held`. */
-static int h_touch(void *u, int out[4])
+ * pointer at all. A browser always has one (mouse, pen or finger), so slot 0
+ * always answers; a cart that wants "is anything touching" reads `held`.
+ * This page reads one pointer, so slots 1..4 are nil. */
+static int h_touch(void *u, int i, int out[4])
 {
     (void)u;
+    if (i != 0) return 0;
     out[0] = touch_x;
     out[1] = touch_y;
     out[2] = touch_down && !touch_prev;      /* the press edge, this tick only */

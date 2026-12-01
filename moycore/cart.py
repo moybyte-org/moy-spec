@@ -27,12 +27,13 @@ import json
 from . import palette as _palette
 from .sheet import SpriteSheet, TileMap, SheetError
 
-LEVEL = 1                    # the format level this console implements (SPEC.md 13)
+LEVEL = 2                    # the format level this console implements (SPEC.md 13)
 FORMAT = "moy-%d" % LEVEL
 DEFAULT_MAIN = "main.lua"
 DEFAULT_FPS = 30
 VALID_FPS = (30, 60)
 INPUT_KINDS = ("buttons", "touch", "keyboard")
+NEEDS = {"touch": (1, 5)}    # what `needs` may ask, and the counts it may ask (SPEC.md 7.3)
 CANVAS_SIZES = ("320x240", "160x120", "128x128")
 ICON_MAX_TILES = 4
 
@@ -55,6 +56,44 @@ def format_level(fmt):
     if not digits.isdigit() or not digits.isascii() or digits[0] == "0":
         return None
     return int(digits)
+
+
+def parse_needs(manifest):
+    """The manifest's `needs` (SPEC.md 7.3) as a dict, {} when it has none.
+    Raises CartError, the author's error named, for a `needs` that is not a
+    map of a known group to a count in its bounds, or names a group `input`
+    does not list."""
+    v = manifest.get("needs")
+    if v is None:
+        return {}
+    if not isinstance(v, dict):
+        raise CartError('manifest "needs" must be a map, {"touch": 2} (SPEC.md 7.3)')
+    kinds = manifest.get("input")
+    for k, n in v.items():
+        if k not in NEEDS:
+            raise CartError('manifest "needs" names %r; the groups it may name are: %s '
+                            "(SPEC.md 7.3)" % (k, ", ".join(NEEDS)))
+        lo, hi = NEEDS[k]
+        if isinstance(n, bool) or not isinstance(n, int) or not lo <= n <= hi:
+            raise CartError('manifest "needs" asks %r of "%s"; it takes a whole number '
+                            "from %d to %d (SPEC.md 7.3)" % (n, k, lo, hi))
+        if not isinstance(kinds, (list, tuple)) or k not in kinds:
+            raise CartError('manifest "needs" names "%s" but "input" does not list it '
+                            "(SPEC.md 7.3)" % k)
+    return dict(v)
+
+
+def needs_unmet(needs, touches):
+    """Why a host with `touches` contacts at once (0 or None: no pointer)
+    cannot play a cart that `needs` them, as a sentence, or None when it can."""
+    n = needs.get("touch")
+    have = touches or 0
+    if not n or have >= n:
+        return None
+    if have == 0:
+        return "this cart needs a touch screen; this console has no pointer"
+    return ("this cart needs %d touches at once; this console has %d"
+            % (n, have))
 
 
 class CartError(Exception):
@@ -290,6 +329,11 @@ class Cart:
         return list(v) if isinstance(v, (list, tuple)) else []
 
     @property
+    def needs(self):
+        """What the cart cannot be played without (SPEC.md 7.3), {} for none."""
+        return parse_needs(self.manifest)
+
+    @property
     def input_kinds(self):
         """Which input groups the cart reads, or None when undeclared.
 
@@ -338,12 +382,16 @@ class Cart:
 
     @classmethod
     def from_files(cls, files, name=None, supported_extensions=(),
-                   supported_runtimes=("lua",)):
+                   supported_runtimes=("lua",), touches=None):
         """Build from a {filename: bytes-or-str} map.
 
         `supported_extensions` / `supported_runtimes` are what THIS host
         implements. Both are checked before anything else is parsed, so a cart
         the console cannot run is refused before it costs a sheet decode.
+        `touches` is how many contacts the host reads at once (SPEC.md 7.3), 0
+        with no pointer; a cart whose `needs` asks more is refused. None does
+        not check: an author's tool runs such a cart anyway (needs_unmet says
+        why it would be refused).
 
         Extensions default to none, which is what SPEC.md 10 now defines: no
         standard extension exists, so the only names a host grants here are its
@@ -387,6 +435,12 @@ class Cart:
             raise Unsupported(
                 'this console has no %r canvas; a moy-1 cart declares one of: %s'
                 % (cv, ", ".join(CANVAS_SIZES)))
+
+        needs = parse_needs(manifest)
+        if touches is not None:
+            why = needs_unmet(needs, touches)
+            if why:
+                raise Unsupported(why + " (SPEC.md 7.3)")
 
         main = manifest.get("main") or DEFAULT_MAIN
         if main not in files:

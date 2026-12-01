@@ -4,7 +4,9 @@
 > describes a console that exists and runs games today, not a design sketch.
 > 0.4 adds the WebAssembly binding (§16), a second way to write a cart, which is
 > optional: a host implements it or refuses its carts; covers (§3.6), a cart's
-> picture in a list; and a cart's files, kept across runs (§9.1, §16.12).
+> picture in a list; a cart's files, kept across runs (§9.1, §16.12); and touch
+> slots, several fingers at once, with `needs` for a cart that cannot do without
+> them (§7.3, format level 2).
 > Decisions worth arguing about are collected in §12 with their reasoning.
 
 **moy** is a virtual console: a fixed raster, a fixed palette, a fixed set of
@@ -232,6 +234,7 @@ Lua; §16.1 says what changes.
 | `fps` | no | `30` (default), `60`, or `"free"` — see §5 |
 | `canvas` | no | raster size: `"320x240"` (default), `"160x120"` or `"128x128"` — see §1 |
 | `input` | no | input groups the cart reads — see §7.3 |
+| `needs` | no | the least of an input group the cart cannot be played without — see §7.3 |
 | `palette` | no | 64 RGB hex strings replacing the default table — see §2.2 |
 | `extensions` | no | optional features required — see §10 |
 | `runtime` | no | which language binding `main` is written in, default `"lua"` — see §15 |
@@ -254,8 +257,9 @@ after the implementation (`"moybyte": {"type": "app"}`), never as loose top-leve
 fields, so a future standard field can never collide with it — the same rule §10
 applies to extension names. Neither may break an existing host.
 
-**`runtime`, `sources` and an out-of-set `canvas` are the exceptions, refused or
-implemented rather than ignored** (for `canvas`, see §1; for `sources`, §4). Lua is
+**`runtime`, `sources`, `needs` and an out-of-set `canvas` are the exceptions,
+refused or implemented rather than ignored** (for `canvas`, see §1; for `sources`,
+§4; for `needs`, §7.3). Lua is
 core's only binding, so `"runtime"` absent or `"lua"` is the portable case and every
 conforming host runs it. A host that does not implement the named binding MUST
 refuse the cart cleanly, exactly as it refuses an unimplemented extension (§10) —
@@ -938,7 +942,7 @@ window close — is the host's business, and the cart never sees it.
 
 | verb | returns |
 |---|---|
-| `touch()` | `x, y, tapped, held` — nil when there is no pointer |
+| `touch(i)` | `x, y, tapped, held` of touch slot `i`, 0 to 4 — nil when nothing holds it. `touch()` is `touch(0)`, the pointer |
 | `key(code)` / `keyp(code)` | is that ASCII code held / pressed this frame |
 | `key()` / `keyp()` | with no argument: the last typed ASCII code, `0` for none |
 | `textmode(on)` | switch the keyboard to text input (clean typeable ASCII, autorepeating delete) and back |
@@ -949,15 +953,61 @@ one mode implement it as a no-op. While a cart holds `textmode(true)` the host's
 own exit gesture may be unreachable (every key is text), so such a cart MUST offer
 its own exit via `quit()` (§9).
 
+**Touch slots.** `touch(0)` is the pointer: a mouse, a pen, or on a touch screen
+the finger it follows. `x, y` are canvas coordinates, `tapped` is true on the tick it
+pressed and `held` while it is down; after a release it stays where it let go, not
+held, so a cart that reads a place after a tap still finds one. On a touch screen
+every other finger down is a **contact** in a slot from 1 to 4, which it keeps from
+press to lift, so a cart follows a finger by its slot and needs no id:
+
+- The pointer follows a finger that presses while the pointer is free, to that
+  finger's lift. Its lift is a release, never a jump to another finger still down.
+- Every other new contact takes the lowest free slot of 1 to 4. One that finds none
+  is not the cart's until it lifts. Slots can have holes: `touch(1)` nil while
+  `touch(2)` is down.
+- A contact is nil from the tick after its lift: it has no linger. One that pressed
+  and lifted between two ticks is there for one tick, `tapped` true and `held`
+  false, at its lift place, as `btnp` holds a press between ticks.
+- A contact's `x, y` are clamped to the canvas, so a cart may index with them.
+
+```lua
+for i = 0, 4 do
+  local x, y, tapped, held = touch(i)
+  if held then paddle_at(x).target = y end
+end
+```
+
+A host with no pointer answers nil for every slot, and a host with one pointer (a
+mouse, a one-finger panel) nil for slots 1 to 4, so the verb degrades truthfully. A
+`touch(i)` outside 0 to 4 is nil. `conformance/touch.json` holds the slots' cases.
+
 A cart declares what it *uses* in the manifest's `"input"` list: any of `"buttons"`,
 `"touch"`, `"keyboard"`. Hosts use it to decide whether to draw soft controls, and to
 tell a player up front which enhancements this device won't provide. It is never a
 requirement — a cart that lists `"touch"` still plays on a device without one, by the
 rule below.
 
-**A cart MUST be playable with buttons alone.** Touch and keyboard are enhancements. A
-cart that cannot be played on a six-button device is not a conforming cart — without
-this rule the catalogue splits along hardware lines immediately.
+What a cart cannot be played without it declares in `"needs"`, a map from an input
+group to the least of it:
+
+```json
+{ "input": ["touch"], "needs": {"touch": 2} }
+```
+
+`"touch": N` is N contacts at once, 1 to 5: 1 a pointer at all, 2 `touch(0)` and
+`touch(1)` together. A host with fewer MUST refuse the cart cleanly, before any of it
+runs, naming what it needs, as it refuses a runtime it lacks (§3.1); a tool a cart's
+author tests with may run it anyway and say so. `input` must list every group `needs`
+names, and a `needs` that is not such a map, names a group other than `"touch"`, or
+asks a count outside 1 to 5 is a broken manifest, refused with the author's error
+named.
+
+**A cart MUST be playable with buttons alone, unless its `needs` says otherwise.**
+Touch and keyboard are enhancements. A cart that cannot be played on a six-button
+device is not a conforming cart — without this rule the catalogue splits along
+hardware lines immediately. A cart whose `needs` says otherwise is non-portable by
+declaration: a two-player game on one screen, one finger each, is not playable with
+one pad, and says so before a frame runs instead of looking broken.
 
 ---
 
@@ -1354,7 +1404,9 @@ CI job over the C core) and taken on trust elsewhere. Audio is excluded (§8.3).
 
 A host that shows covers (§3.6) is held to `conformance/covers/` as well: its
 reader must reach the verdict each file names there, and for a cover, the same
-pixels.
+pixels. A host with a touch screen is held to `conformance/touch.json`: the
+contacts each case hands it, tick by tick, must give the `touch(i)` answers it
+names (§7.3).
 
 ---
 
@@ -1561,8 +1613,10 @@ format. After 1.0, additive changes bump the minor version.
 
 A cart declares the minimum console it needs in `format` (§3.1): `"moy-"` and a
 **level**, a decimal integer from 1 with no sign and no leading zero. A cart's level
-is the lowest that has everything it uses; every cart this document describes is
-`"moy-1"`. A host implements one level and compares the cart's with it as integers
+is the lowest that has everything it uses. This document describes level 2: a cart
+that declares `needs`, calls `touch(i)` with an `i` above 0, or is a compiled cart
+importing `touch` (§7.3, §16.3) is `"moy-2"`, and every other cart is `"moy-1"`. A
+host implements one level and compares the cart's with it as integers
 (`"moy-10"` is above `"moy-9"`). A cart at or below the host's level runs. A cart
 above it is refused before any of its code runs, as a newer console's cart, the way
 an unimplemented extension is (§10): never started, to fail at the first verb the
@@ -1726,6 +1780,10 @@ importing a name the host's table lacks is refused when it loads, with a message
 naming the import, never run with the import unbound to trap when the cart first
 calls it.
 
+An import's type is its level's (§13): `touch` took its slot at level 2, as
+`touch(i, out)`. A module built against level 1's `touch(out)` imports it at another
+type, which the table lacks, and is refused when it loads.
+
 `W` and `H` are not imports. The canvas is the manifest's (§1, §3.1) and a host
 runs the cart at exactly that size or refuses it, so a compiled cart knows both
 when it is compiled.
@@ -1755,7 +1813,7 @@ close the gap, and every row's notes apply them.
   the last argument, which may be 0 to discard them (`camera`'s previous offset,
   `touch`'s four values).
 - **nil is a value the verb could not otherwise return**: 0 for a layer handle and
-  for `touch` with no pointer, -1 for an absent `cfg` key. A verb that already
+  for `touch` with nothing in the slot, -1 for an absent `cfg` key. A verb that already
   answers an integer for "nothing" keeps it (`mget`'s -1).
 - **Strings are bytes in linear memory, passed as a pointer and a length** — no
   terminator and no encoding, exactly the byte string a Lua string is (§6's

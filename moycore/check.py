@@ -26,7 +26,8 @@ from . import wasm as _wasm
 from .cart import (FORMAT, VALID_FPS, INPUT_KINDS, ICON_MAX_TILES, CANVAS_SIZES,
                    MANIFEST, SPRITES, MAP, FLAGS, SOUNDS, SOURCES, parse_flags,
                    _text, DESCRIPTION_MAX, GENRES, TAGS_MAX, TAG_MAX, tag_ok, SOUND_NAME_MAX,
-                   CLIP_FILES, CLIP_FRAMES, clip_name)
+                   CLIP_FILES, CLIP_FRAMES, clip_name, LEVEL, format_level,
+                   parse_needs, CartError)
 from .sheet import MAP_MAX, TILE_COUNT, SpriteSheet, TileMap, SheetError
 
 # SPEC.md 4.1: the available Lua standard library is EXACTLY base (minus these),
@@ -121,11 +122,65 @@ def _calls(code, name):
         i += ln
 
 
-def check_manifest(manifest, findings):
-    if manifest.get("format") != FORMAT:
+def _touch_slots(code):
+    """Does `code` call touch() with an argument other than 0 -- a read that
+    may reach slots 1..4 (SPEC.md 7.3)?"""
+    i = 0
+    while True:
+        i = code.find("touch", i)
+        if i < 0:
+            return False
+        before = code[i - 1] if i else " "
+        j = i + 5
+        i = j
+        if before.isalnum() or before in "_.":
+            continue
+        while j < len(code) and code[j] in " \t":
+            j += 1
+        if j >= len(code) or code[j] != "(":
+            continue
+        k = code.find(")", j)
+        arg = code[j + 1:k if k >= 0 else len(code)].strip()
+        if arg not in ("", "0"):
+            return True
+
+
+def level_used(manifest, slots):
+    """The lowest format level that has everything the cart uses (SPEC.md
+    13): 2 for `needs` or `slots` (it reads touch slots above 0, or as a
+    compiled cart imports `touch`), else 1."""
+    return 2 if manifest.get("needs") is not None or slots else 1
+
+
+def check_level(manifest, slots, findings):
+    """The declared level against the one the cart uses (SPEC.md 13)."""
+    have = format_level(manifest.get("format"))
+    if have is None or have > LEVEL:
+        return
+    want = level_used(manifest, slots)
+    if have < want:
         findings.append(("error", "manifest.format",
-                         'format is %r, must be "%s" (SPEC.md 3.1)'
+                         'format is "moy-%d" but the cart uses level %d (needs, or '
+                         'touch slots above 0): it must be "moy-%d", or a level-%d '
+                         "console runs it without them (SPEC.md 13)"
+                         % (have, want, want, have)))
+    elif have > want:
+        findings.append(("warn", "manifest.format",
+                         'format is "moy-%d" but the cart uses nothing past level %d; '
+                         '"moy-%d" runs on more consoles (SPEC.md 13)' % (have, want, want)))
+
+
+def check_manifest(manifest, findings):
+    level = format_level(manifest.get("format"))
+    if level is None or level > LEVEL:
+        findings.append(("error", "manifest.format",
+                         'format is %r; it must be "moy-1" up to "%s", the level '
+                         "the cart needs (SPEC.md 3.1, 13)"
                          % (manifest.get("format"), FORMAT)))
+    try:
+        parse_needs(manifest)
+    except CartError as exc:
+        findings.append(("error", "manifest.needs", str(exc)))
     if not manifest.get("title"):
         findings.append(("error", "manifest.title",
                          "title is required (SPEC.md 3.1)"))
@@ -300,6 +355,15 @@ def check_source(source, manifest, findings):
     # directions -- SPEC.md 7.3 makes the field a hint for drawing soft
     # controls, never a requirement.
     kinds = manifest.get("input")
+    needs = manifest.get("needs")
+    slots = _touch_slots(code)
+    check_level(manifest, slots, findings)
+    if slots and not needs:
+        findings.append(("warn", "needs",
+                         "reads touch slots above 0 but declares no \"needs\": a host "
+                         "with one pointer answers nil there, so the cart must play "
+                         "without them; if it cannot, declare \"needs\": "
+                         "{\"touch\": N} (SPEC.md 7.3)"))
     uses_touch = any(_calls(code, v) for v in TOUCH_VERBS)
     uses_kbd = any(_calls(code, v) for v in KEYBOARD_VERBS)
     uses_btn = any(_calls(code, v) for v in BUTTON_VERBS)
@@ -317,11 +381,12 @@ def check_source(source, manifest, findings):
 
     # SPEC.md 7.3: "A cart MUST be playable with buttons alone."  Not decidable
     # -- but a cart that never reads a button at all cannot be, and that IS.
-    if (uses_touch or uses_kbd) and not uses_btn:
+    if (uses_touch or uses_kbd) and not uses_btn and not needs:
         findings.append(("error", "buttons-alone",
                          "the cart reads touch/keyboard but never reads a button, so it "
                          "cannot be played on a six-button device; SPEC.md 7.3 makes that "
-                         "non-conforming (touch and keyboard are enhancements)"))
+                         "non-conforming (touch and keyboard are enhancements) unless "
+                         "its \"needs\" says what it cannot be played without"))
 
     if _calls(code, "textmode") and not _calls(code, "quit"):
         findings.append(("error", "textmode",
@@ -516,6 +581,12 @@ def check_wasm_files(files, findings=None):
                          "main %r is not in the cart" % main))
     else:
         _wasm.check_module(files[main], manifest, findings)
+        try:
+            imports = _wasm.parse(files[main])["imports"]
+        except _wasm.ModuleError:
+            imports = []
+        check_level(manifest, any(m == _wasm.IMPORT_MODULE and n == "touch"
+                                  for m, n, _, _ in imports), findings)
 
     sheet, tm = SpriteSheet(), TileMap()
     try:

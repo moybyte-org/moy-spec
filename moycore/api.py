@@ -18,6 +18,7 @@ REQUIRED_BUTTONS = ("left", "right", "up", "down", "a", "b")
 PMEM_SLOTS = 256
 PMEM_MIN = -2147483648
 PMEM_MAX = 2147483647
+TOUCHES = 5        # touch(0), the pointer, and touch(1)..touch(4) (SPEC.md 7.3)
 
 
 class Quit(Exception):
@@ -50,14 +51,21 @@ class Input:
     and adapts, rather than being refused at load time by every single-pad
     console."""
 
-    def __init__(self, players=1):
+    def __init__(self, players=1, size=(320, 240)):
         n = max(1, int(players))
+        self.size = (int(size[0]), int(size[1]))   # the canvas a contact clamps to
         self._held = [set() for _ in range(n)]
         self._prev = [set() for _ in range(n)]
         self._pressed = [set() for _ in range(n)]     # this frame's 0->1 edges
         self._pointer = None           # (x, y, held) or None
         self._ptr_was_held = False     # last frame's held, for the tap edge
         self._ptr_tapped = False
+        self._ptr_id = None            # the contact the pointer follows, while it is down
+        self._ptr_tap = None           # (x, y): a contact that pressed and lifted as the pointer
+        self._down = []                # the host's contacts down now: (id, x, y), press order
+        self._taps = []                # pressed and lifted since the last tick: (id, x, y)
+        self._slot = [None] * TOUCHES  # touch(1)..touch(4): [id, x, y, tapped, held]
+        self._refused = set()          # contacts that found no slot, until they lift
         self._keys = set()
         self._prev_keys = set()
         self._key_pressed = set()
@@ -80,6 +88,24 @@ class Input:
     def clear_pointer(self):
         self._pointer = None
 
+    def set_contacts(self, down, taps=()):
+        """The host's touch contacts for the next tick. `down` is (id, x, y)
+        for each contact down now, in the order they pressed; `taps` is
+        (id, x, y) for each that pressed and lifted since the last tick, at its
+        lift place. An id is the host's, any value that lasts from a contact's
+        press to its lift.
+
+        THE SLOTS (SPEC.md 7.3). The pointer binds to a contact that presses
+        while the pointer is free and follows it to its lift: that contact is
+        touch(0), and on its lift the pointer stays where it lifted, not
+        held. Every other contact takes the lowest free slot of 1..4 and keeps
+        it to its lift; one that finds none is not the cart's until it lifts.
+        A contact in a slot is nil from the tick after its lift, and its place
+        is clamped to the canvas. A tap (`taps`) is there for one tick, tapped
+        and not held, so a quick tap is never lost to a slow tick."""
+        self._down = [(c[0], int(c[1]), int(c[2])) for c in down]
+        self._taps = [(c[0], int(c[1]), int(c[2])) for c in taps]
+
     def push_key(self, code):
         self._keys.add(int(code))
         self._last_key = int(code)
@@ -99,9 +125,67 @@ class Input:
             self._prev[p] = set(self._held[p])
         self._key_pressed = self._keys - self._prev_keys
         self._prev_keys = set(self._keys)
+        self._tick_contacts()
         held = self._pointer is not None and self._pointer[2]
         self._ptr_tapped = held and not self._ptr_was_held
+        if self._ptr_tap is not None:
+            self._pointer = (self._ptr_tap[0], self._ptr_tap[1], False)
+            self._ptr_tapped = True
+            self._ptr_tap = None
         self._ptr_was_held = held
+
+    def _tick_contacts(self):
+        """The contacts set_contacts gave, into the pointer and the slots."""
+        down = {c[0]: c for c in self._down}
+        w, h = self.size
+        if self._ptr_id is not None:
+            c = down.get(self._ptr_id)
+            if c is not None:
+                self._pointer = (c[1], c[2], True)
+            else:
+                p = self._pointer
+                if p is not None:
+                    self._pointer = (p[0], p[1], False)
+                self._ptr_id = None
+        slots = self._slot
+        for k in range(1, TOUCHES):
+            s = slots[k]
+            if s is None:
+                continue
+            c = down.get(s[0])
+            if c is None:
+                slots[k] = None
+            else:
+                slots[k] = [s[0], min(max(c[1], 0), w - 1), min(max(c[2], 0), h - 1), False, True]
+        self._refused &= set(down)
+        held = [s[0] for s in slots if s is not None]
+        for c in self._down:
+            cid = c[0]
+            if cid == self._ptr_id or cid in held or cid in self._refused:
+                continue
+            self._take(cid, c[1], c[2], True)
+        for cid, x, y in self._taps:
+            if cid not in down and cid != self._ptr_id and cid not in held:
+                self._take(cid, x, y, False)
+        self._taps = []
+
+    def _take(self, cid, x, y, held):
+        """A new contact: the pointer when it is free, else the lowest free slot."""
+        p = self._pointer
+        if self._ptr_id is None and self._ptr_tap is None and not (p is not None and p[2]):
+            if held:
+                self._ptr_id = cid
+                self._pointer = (x, y, True)
+            else:
+                self._ptr_tap = (x, y)
+            return
+        w, h = self.size
+        for k in range(1, TOUCHES):
+            if self._slot[k] is None:
+                self._slot[k] = [cid, min(max(x, 0), w - 1), min(max(y, 0), h - 1), True, held]
+                return
+        if held:
+            self._refused.add(cid)
 
     def end_frame(self):
         self._last_key = 0
@@ -123,11 +207,17 @@ class Input:
             return False
         return name in self._pressed[player]
 
-    def touch(self):
-        """(x, y, tapped, held), or None when the host has no pointer.
+    def touch(self, i=0):
+        """touch(0), touch(): the pointer's (x, y, tapped, held), or None when
+        the host has no pointer. touch(1)..touch(4): the contact in that slot,
+        or None (SPEC.md 7.3, set_contacts).
 
         `tapped` is the press edge so a cart scores at most one hit per tap;
         `held` stays true through a drag, so the same cart can also track one."""
+        i = int(i or 0)
+        if i != 0:
+            s = self._slot[i] if 0 < i < TOUCHES else None
+            return None if s is None else (s[1], s[2], s[3], s[4])
         if self._pointer is None:
             return None
         x, y, held = self._pointer
@@ -339,6 +429,7 @@ def make_api(canvas, cart=None, input=None, audio=None, pmem=None,
     tilemap = cart.tilemap if cart is not None else None
     config = cart.config if cart is not None else {}
     inp = input if input is not None else Input()
+    inp.size = (canvas.w, canvas.h)           # where touch(1)..touch(4) clamp
     mem = pmem if pmem is not None else Pmem()
     fs = files if files is not None else Files()
     r = rng if rng is not None else _Rng()
