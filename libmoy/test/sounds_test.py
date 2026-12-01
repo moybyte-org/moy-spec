@@ -1,12 +1,14 @@
 #!/usr/bin/env python3
 """An sfx's optional `name` (SPEC.md 8.1), a label that never changes playback,
-and a clip (SPEC.md 8.4), an sfx the cart carries as a recording.
+a chord step (SPEC.md 8.1), and a clip (SPEC.md 8.4), an sfx the cart carries
+as a recording.
 
   * moycore.Cart keeps sounds.json as written, so a tool that loads and writes
     it back carries every name (an empty one too).
   * moycore.sound_name reads a name the way every host does: a non-string is no
     name, one past 24 characters is cut to 24.
-  * `moy check` warns on a non-string name and on a long one, and on nothing a
+  * `moy check` warns on a non-string name and on a long one, on a chord
+    interval outside 0-15 and an arpeggio on a chord step, and on nothing a
     valid bank says.
   * SPEC.md states the bound moycore holds.
 
@@ -86,6 +88,24 @@ def clip_checks(step):
     expect("eight files are loaded", len(mcart.clip_files(nine)), mcart.CLIP_FILES)
 
 
+def chord_checks():
+    """SPEC.md 8.1's chord step: kept as written, and `moy check` warns on an
+    interval a host reads as no voice and on an arpeggio it ignores."""
+    def found(steps):
+        return [(level, code) for level, code, _ in
+                mcheck.check_cart(cart({"sfx": [{"steps": steps}]}))
+                if code == "sounds.chord"]
+    steps = [[48, 5, 5, 0, 4, 7], [45, 5, 5, 0, 3], [43, 1, 5, 4, 0, 7], [40, 1, 5, 6, 0, 0]]
+    expect("a chord bank survives the load", cart({"sfx": [{"steps": steps}]}).sounds,
+           {"sfx": [{"steps": steps}]})
+    expect("chord steps draw nothing", found(steps), [])
+    expect("an interval past 15 warns", found([[48, 5, 5, 0, 16]]), [("warn", "sounds.chord")])
+    expect("a negative interval warns", found([[48, 5, 5, 0, 4, -1]]), [("warn", "sounds.chord")])
+    expect("an arpeggio on a chord warns", found([[48, 5, 5, 6, 4, 7]]),
+           [("warn", "sounds.chord")])
+    expect("a sound with no steps draws nothing", found(None), [])
+
+
 def main():
     step = [[57, 0, 7]]
     bank = {"sfx": [{"name": "coin", "steps": step},
@@ -118,6 +138,7 @@ def main():
     expect("no bank, no finding", sound_findings({}), [])
 
     clip_checks(step)
+    chord_checks()
 
     with open(os.path.join(ROOT, "SPEC.md"), encoding="utf-8") as f:
         spec = f.read()
@@ -136,7 +157,8 @@ def main():
         print("sounds: " + line)
     if FAIL:
         return 1
-    print("sounds: an sfx name and a clip are kept, read and checked as SPEC.md 8.1 and 8.4 say")
+    print("sounds: an sfx name, a chord step and a clip are kept, read and checked "
+          "as SPEC.md 8.1 and 8.4 say")
     return 0
 
 

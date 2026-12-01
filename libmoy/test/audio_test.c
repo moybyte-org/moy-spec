@@ -222,6 +222,99 @@ static void clip_checks(void)
           "a cart's clips stop at eight files");
 }
 
+/* -- a chord step (SPEC.md 8.1) ------------------------------------- */
+
+/* One step of `steps` on channel 0, `n` frames of it into `out`. */
+static void play_one(moy_bank *bank, const char *json, int16_t *out, int n)
+{
+    moy_audio a;
+    check(moy_bank_parse(bank, json) == 0, json);
+    moy_audio_init(&a, bank, RATE);
+    moy_audio_sfx(&a, 0, 0);
+    moy_audio_render(&a, out, n);
+}
+
+static int same(const int16_t *x, const int16_t *y, int n)
+{
+    return memcmp(x, y, (size_t)n * sizeof *x) == 0;
+}
+
+static void chord_checks(void)
+{
+    static moy_bank bank;
+    static int16_t one[RATE / 4], chord[RATE / 4], part[3][RATE / 4];
+    static const char *parts[3] = {
+        "{\"sfx\":[{\"speed\":4,\"steps\":[[45,1,7]]}]}",
+        "{\"sfx\":[{\"speed\":4,\"steps\":[[49,1,7]]}]}",
+        "{\"sfx\":[{\"speed\":4,\"steps\":[[52,1,7]]}]}",
+    };
+    const int n = RATE / 4, settle = RATE / 500;    /* past the 1.5 ms slew */
+    int i, k, worst = 0;
+    float ratio;
+
+    check(moy_bank_parse(&bank,
+        "{\"sfx\":[{\"steps\":[[57,1,7,0,4,7],[57,1,7,0,7],[57,1,7],"
+        "[57,1,7,0,16,-1],[57,1,7,0,0,12]]}]}") == 0, "a chord bank parses");
+    check(bank.sfx[0].steps[0].chord == (4 | 7 << 4), "a triad's two intervals");
+    check(bank.sfx[0].steps[1].chord == 7, "one interval is two voices");
+    check(bank.sfx[0].steps[2].chord == 0, "no intervals is one note");
+    check(bank.sfx[0].steps[3].chord == 0, "an interval past 0..15 is no voice");
+    check(bank.sfx[0].steps[4].chord == 12 << 4, "the second interval alone");
+
+    /* A chord is its voices summed, each the step's instrument at its
+     * interval, each at 1/sqrt(3) -- after the de-click slew settles. */
+    play_one(&bank, "{\"sfx\":[{\"speed\":4,\"steps\":[[45,1,7,0,4,7]]}]}", chord, n);
+    for (k = 0; k < 3; k++) play_one(&bank, parts[k], part[k], n);
+    for (i = settle; i < n; i++) {
+        float want = ((float)part[0][i] + (float)part[1][i] + (float)part[2][i])
+                   * 0.57735027f;
+        int d = (int)(want - (float)chord[i]);
+        if (d < 0) d = -d;
+        if (d > worst) worst = d;
+    }
+    check(worst <= 3, "a chord step is its three voices at 1/sqrt(3)");
+    ratio = rms(chord + settle, n - settle) / rms(part[0] + settle, n - settle);
+    check(ratio > 0.8f && ratio < 1.25f, "a triad is about as loud as one note");
+
+    /* Absent, zero and dropped voices are one note, sample for sample. */
+    play_one(&bank, "{\"sfx\":[{\"speed\":4,\"steps\":[[45,1,7]]}]}", one, n);
+    play_one(&bank, "{\"sfx\":[{\"speed\":4,\"steps\":[[45,1,7,0,0,0]]}]}", chord, n);
+    check(same(one, chord, n), "zero intervals play the plain note");
+    play_one(&bank, "{\"sfx\":[{\"speed\":4,\"steps\":[[93,1,7]]}]}", one, n);
+    play_one(&bank, "{\"sfx\":[{\"speed\":4,\"steps\":[[93,1,7,0,4,7]]}]}", chord, n);
+    check(same(one, chord, n), "a voice past key 95 is dropped");
+    play_one(&bank, "{\"sfx\":[{\"speed\":4,\"steps\":[[40,3,7]]}]}", one, n);
+    play_one(&bank, "{\"sfx\":[{\"speed\":4,\"steps\":[[40,3,7,0,4,7]]}]}", chord, n);
+    check(same(one, chord, n), "noise has no chord");
+
+    /* An arpeggio on a chord step is ignored: the chord sounds held. */
+    play_one(&bank, "{\"sfx\":[{\"speed\":4,\"steps\":[[45,1,7,0,4,7],"
+             "[57,1,7],[52,1,7],[60,1,7]]}]}", one, n);
+    play_one(&bank, "{\"sfx\":[{\"speed\":4,\"steps\":[[45,1,7,6,4,7],"
+             "[57,1,7],[52,1,7],[60,1,7]]}]}", chord, n);
+    check(same(one, chord, n), "an arpeggio on a chord step is ignored");
+
+    /* A chord that gives way to a rest lets its voices go on the slew: no
+     * step between two samples is wider than the chord's own. */
+    play_one(&bank, "{\"sfx\":[{\"speed\":8,\"steps\":[[45,1,7,0,4,7],[-1,1,0]]}]}",
+             chord, n);
+    {
+        int edge = RATE / 8, before = 0, after = 0;
+        for (i = settle; i < edge; i++) {
+            int d = chord[i] - chord[i - 1];
+            if (d < 0) d = -d;
+            if (d > before) before = d;
+        }
+        for (i = edge; i < edge + RATE / 100; i++) {
+            int d = chord[i] - chord[i - 1];
+            if (d < 0) d = -d;
+            if (d > after) after = d;
+        }
+        check(after <= before, "a chord's release does not click");
+        check(chord[edge + RATE / 100] == 0, "and then it is silent");
+    }
+}
+
 int main(void)
 {
     moy_bank bank;
@@ -456,6 +549,7 @@ int main(void)
 
     stream_checks();
     clip_checks();
+    chord_checks();
 
     if (failures) {
         fprintf(stderr, "%d audio checks failed\n", failures);

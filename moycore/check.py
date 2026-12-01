@@ -425,6 +425,8 @@ def check_sounds(bank, findings, files=None):
                     findings.append(("warn", "sounds.clip",
                                      "sfx %d: %s is %.2f s; hosts play its first 2 (SPEC.md 8.4)"
                                      % (i, name, len(files[name]) / 2.0 / 11025)))
+        if isinstance(entry, dict) and "clip" not in entry:
+            check_chords(i, entry.get("steps"), findings)
         if not isinstance(entry, dict) or "name" not in entry:
             continue
         name = entry["name"]
@@ -435,6 +437,26 @@ def check_sounds(bank, findings, files=None):
             findings.append(("warn", "sounds.name",
                              "sfx %d: name is %d characters; hosts cut it to %d (SPEC.md 8.1)"
                              % (i, len(name), SOUND_NAME_MAX)))
+    return findings
+
+
+def check_chords(i, steps, findings):
+    """SPEC.md 8.1's chord step: an interval outside 0-15 is no voice, and an
+    arpeggio on a chord step is ignored -- warnings, the cart still plays."""
+    for k, st in enumerate(steps if isinstance(steps, list) else []):
+        if not isinstance(st, list) or len(st) < 5:
+            continue
+        ivs = st[4:6]
+        bad = [iv for iv in ivs
+               if not (isinstance(iv, int) and not isinstance(iv, bool) and 0 <= iv <= 15)]
+        if bad:
+            findings.append(("warn", "sounds.chord",
+                             "sfx %d step %d: interval %r is outside 0-15, so it is no voice "
+                             "(SPEC.md 8.1)" % (i, k, bad[0])))
+        if st[3] in (6, 7) and any(isinstance(iv, int) and 0 < iv <= 15 for iv in ivs):
+            findings.append(("warn", "sounds.chord",
+                             "sfx %d step %d: an arpeggio on a chord step is ignored "
+                             "(SPEC.md 8.1)" % (i, k)))
     return findings
 
 

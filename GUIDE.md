@@ -552,6 +552,9 @@ left, so an effect never cuts your background loop (§8).
 - A fourth number on a step is a **per-note effect** — slide, vibrato, drop,
   fades, two arpeggios — numbered as PICO-8 numbers them, so a ported cart's
   effect column carries straight over (§8.1).
+- A fifth and sixth number make a **chord step**: intervals in semitones above
+  the pitch, so `[48, 5, 5, 0, 4, 7]` is a C major chord on one channel, as
+  loud as one note (§8.1).
 
 Write the JSON by hand or generate it from a script; there is no editor here
 yet. Audio is deliberately outside pixel conformance (§8.3): two consoles will

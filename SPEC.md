@@ -969,7 +969,8 @@ across whatever music leaves free, so an effect never cuts the background loop.
 
 ### 8.1 The data model
 
-The atom is a **note**: `[pitch, wave, vol]`, optionally `[pitch, wave, vol, eff]`.
+The atom is a **note**: `[pitch, wave, vol]`, optionally `[pitch, wave, vol, eff]`,
+or a **chord step** `[pitch, wave, vol, eff, lo, hi]` (below).
 
 | field | range | meaning |
 |---|---|---|
@@ -995,6 +996,44 @@ A note with `vol` `0` but a real pitch is a **keyed rest**: silent, yet it still
 becomes the channel's previous note — the origin a following slide glides from.
 PICO-8 works this way (every tracker slot has a key), so ported slides land
 right. Only pitch `-1` leaves the slide origin untouched.
+
+A **chord step** sounds up to three pitches on ONE channel: `pitch` (the root)
+and a voice at each of up to two **intervals** after `eff`, in semitones above
+the root:
+
+```json
+[[48, 5, 5, 0, 4, 7], [45, 5, 5, 0, 3, 7], [43, 1, 5, 4, 7]]
+```
+
+C major, A minor, and an open fifth on G that fades in. Each interval is an
+integer `0–15`; `0` is no voice, so `hi` may be left off and `[p, w, v, e, 0, 0]`
+is the plain note. `eff` is written (`0` for none) whenever an interval follows
+it. A reader treats an interval outside `0–15` as `0`, a voice that would land
+past key 95 is dropped, and a rest's intervals mean nothing. The voices are
+the step's instrument, `filters` and all (each gets its own `detune` partner);
+noise has no pitch to stack, so a chord step on wave `3` is its root alone.
+
+- **Level.** Each sounding voice is scaled by **1/√n**, n the voices sounding
+  (1/√2 for two, 1/√3 for three), so a chord carries the power of one note at
+  its `vol`: voices at different pitches add in power, not in amplitude. A
+  1/n scale would keep the peak and lose 4.8 dB on every triad — a pad that
+  sinks under the line it backs. The rarer peak where a 1/√n chord's voices
+  line up is the mix's saturation to handle (§8.3).
+- **Effects** move the chord as one shape: the voices keep their intervals
+  over the root's frequency, so a slide, a vibrato or a drop bends all three,
+  and a fade fades all three. A slide's origin is the channel's previous
+  root.
+- **Arpeggio** (`eff` 6 or 7) on a chord step is ignored — the chord is the
+  notes an arpeggio would cycle — and the chord sounds held. A chord step
+  inside another step's arpeggio group lends that arpeggio its root.
+
+A chord is why one channel is enough for a pad: a song keeps its chords on one
+channel and its drums on another, and two channels stay free for the effects
+§8 round-robins onto them. A host older than chord steps reads the first four
+fields and plays the root, so a chord step raises no format level (§13). A
+tool that writes a format without chords (a PICO-8 export) writes the root
+and says, in what it reports, that it dropped the voices. `moy check` warns
+on an interval outside `0–15` and on an arpeggio on a chord step.
 
 An **SFX** is a short list of notes played in sequence:
 
@@ -1078,7 +1117,8 @@ playability.
 ### 8.3 Synthesis
 
 Waveforms are generated, not sampled, and mixed to signed 16-bit mono; voices
-sum with each note scaled by `vol / 7`. The eight shapes: square (50% duty),
+sum with each note scaled by `vol / 7` (and a chord step's voices by 1/√n more,
+§8.1), and the sum saturates at the 16-bit limits rather than wrapping. The eight shapes: square (50% duty),
 triangle, saw, noise (an LCG random walk through a one-pole low-pass whose
 cutoff tracks the note, with a bass lift at low keys), pulse (⅓ duty), organ
 (a triangle with a quieter octave-up partner), tilted saw (rise over ⅞ of the
