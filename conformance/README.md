@@ -361,9 +361,14 @@ kept across another's lift, a hole, a sixth finger, a tap between ticks, and a
 place clamped to the canvas.
 
 ```
-make -C libmoy touch-test                      # moycore against them
+make -C libmoy touch-test                      # moycore, and the browser player, against them
 make -C libmoy touch-lua                       # the Lua binding asks the host for slot i
 ```
+
+The browser player's half (`libmoy/port/wasm/touch.mjs`, under node) plays
+each case as the page does, a pointer pressed, moved and lifted per contact,
+and holds the player to the cases' answers and to `needs`: a cart that needs
+more touches at once than the page reads is refused before it runs.
 
 ## Listing: `listing.json`
 

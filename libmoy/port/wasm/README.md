@@ -21,6 +21,7 @@ EMSDK=~/emsdk ./build.sh   # if emcc is not on PATH
 | `page/cart.js` | a compiled cart's module, instantiated beside the console, its imports adapted onto the binding |
 | `conform.mjs` | the SPEC.md §11 player protocol, under node |
 | `shot.mjs` | screenshot the real page in real headless Chrome |
+| `touch.mjs` | `touch(i)`'s slots and `needs` (SPEC.md §7.3), under node |
 
 ## What the platform forces
 
@@ -98,7 +99,16 @@ none.
 node conform.mjs <cart-dir> <out.bin>          # the player protocol
 python3 ../../../conformance/run.py --player "node libmoy/port/wasm/conform.mjs {cart} {out}"
 node shot.mjs ../../../examples/brick_siege.moy shot.png --frames 90 --keys ArrowLeft
+node touch.mjs                                 # conformance/touch.json, as the page hands it over
 ```
+
+The page hands `main.c` every pointer pressed on the canvas, a mouse button, a
+pen or each finger, as a contact by its `pointerId` (`moy_web_contact`), and
+`main.c` deals them into `touch(0)` .. `touch(4)` each tick as moycore's
+`Input.set_contacts` does. The page reads `navigator.maxTouchPoints` touches at
+once, at most five and at least its pointer, and a cart whose `needs` asks more
+is refused at boot. `touch.mjs` plays `conformance/touch.json` through those
+entry points and checks the refusal; `make -C libmoy touch-test` runs it.
 
 `conform.mjs` runs this exact `moy.wasm` under node and dumps its index
 framebuffer, so conformance judges the shipped player rather than a native build

@@ -308,6 +308,7 @@ function begin() {
 }
 
 function bindInput() {
+  const contacts = new Map();   // the canvas's pressed pointers: pointerId -> last [x, y]
   if (startEl) startEl.addEventListener("pointerdown", (e) => { begin(); e.preventDefault(); });
   addEventListener("keydown", (e) => {
     begin();
@@ -332,7 +333,8 @@ function bindInput() {
    * survives an alt-tab otherwise and the cart walks into a wall forever. */
   addEventListener("blur", () => {
     for (let b = 0; b < 7; b++) M._moy_web_button(b, 0);
-    M._moy_web_touch(0, 0, 0);
+    for (const [id, [x, y]] of contacts) M._moy_web_contact(id, x, y, 0);
+    contacts.clear();
   });
 
   /* Pointer -> touch(), in CART coordinates: the canvas is scaled by CSS, so
@@ -343,19 +345,35 @@ function bindInput() {
     const y = Math.floor((e.clientY - r.top) / r.height * H);
     return [Math.max(0, Math.min(W - 1, x)), Math.max(0, Math.min(H - 1, y))];
   };
+  /* Every pointer pressed on the canvas -- a mouse button, a pen, each finger
+   * -- is a contact by its pointerId until it lifts, which main.c deals into
+   * touch(0) .. touch(4) each tick (SPEC.md 7.3). Each is captured, so one
+   * that slides off the canvas is still followed, and a cancel (the browser
+   * taking the gesture) lifts it. The idle mouse is touch(0)'s place. */
+  const lift = (e) => {
+    const c = contacts.get(e.pointerId);
+    if (!c) return;
+    contacts.delete(e.pointerId);
+    const [x, y] = e.type === "pointercancel" ? c : at(e);
+    M._moy_web_contact(e.pointerId, x, y, 0);
+  };
   cv.addEventListener("pointerdown", (e) => {
     begin();
     cv.setPointerCapture(e.pointerId);
-    const [x, y] = at(e); M._moy_web_touch(x, y, 1);
+    const [x, y] = at(e);
+    contacts.set(e.pointerId, [x, y]);
+    M._moy_web_contact(e.pointerId, x, y, 1);
     e.preventDefault();
   });
   cv.addEventListener("pointermove", (e) => {
-    const [x, y] = at(e); M._moy_web_touch(x, y, e.buttons || e.pointerType === "touch" ? 1 : 0);
+    const [x, y] = at(e);
+    if (contacts.has(e.pointerId)) {
+      contacts.set(e.pointerId, [x, y]);
+      M._moy_web_contact(e.pointerId, x, y, 1);
+    } else if (e.pointerType === "mouse") M._moy_web_hover(x, y);
   });
-  cv.addEventListener("pointerup", (e) => {
-    const [x, y] = at(e); M._moy_web_touch(x, y, 0);
-  });
-  cv.addEventListener("pointercancel", () => M._moy_web_touch(0, 0, 0));
+  cv.addEventListener("pointerup", lift);
+  cv.addEventListener("pointercancel", lift);
   cv.addEventListener("contextmenu", (e) => e.preventDefault());
 
   /* A/B: held while a finger is on them. */
@@ -707,6 +725,10 @@ window.moy = {
 
 createMoy().then(async (mod) => {
   M = mod;
+  /* The touches at once this page reads, which a cart's `needs` is held to
+   * (SPEC.md 7.3): a touch screen's, at most five, and one -- the pointer --
+   * for a mouse alone. */
+  M._moy_web_touches(Math.max(1, Math.min(5, navigator.maxTouchPoints | 0)));
   bindInput();
   try {
     await boot();
