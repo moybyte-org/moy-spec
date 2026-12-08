@@ -810,7 +810,8 @@ KEEP int moy_web_boot(uint32_t seed)
      * reads is refused before any of it runs, as a runtime it lacks is. */
     if (moy_manifest_needs_touch(manifest) > page_touches) {
         snprintf(errmsg, sizeof errmsg,
-                 "this cart needs %ld touches at once; this page reads %d "
+                 "this cart needs a multi-touch screen: it is played with %ld "
+                 "fingers on the screen at once, and this page reads %d "
                  "(SPEC.md 7.3)", moy_manifest_needs_touch(manifest), page_touches);
         return 1;
     }

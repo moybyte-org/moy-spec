@@ -109,7 +109,7 @@ const needs2 = { "manifest.json": manifest({ needs: { touch: 2 } }), "main.lua":
 {
   const M = await createMoy();
   if (load(M, needs2) === 0) fail("a page reading 1 touch boots a cart that needs 2");
-  else if (!/needs 2 touches at once; this page reads 1/.test(M.UTF8ToString(M._moy_web_error())))
+  else if (!/needs a multi-touch screen: it is played with 2 fingers on the screen at once, and this page reads 1 /.test(M.UTF8ToString(M._moy_web_error())))
     fail("the refusal does not name the need: " + M.UTF8ToString(M._moy_web_error()));
   else if (M._moy_web_running()) fail("a refused cart is running");
 }
