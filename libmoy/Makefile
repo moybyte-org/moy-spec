@@ -35,7 +35,7 @@ LUA_OBJ  := $(LUA_SRC:.c=.o)
 LUA_CFLAGS := -std=c99 -O2 -w -I$(LUA_DIR)
 RUNCART  := build/run_cart
 
-.PHONY: all clean data conform conform-lua lua-files test lua play audio-test p8-carts float-fold sources-test wasm-check wasm-test wasm-table wamr compiled-test compiled-test-offline cover-test manifest-test sounds-test
+.PHONY: all clean data bitmap-sspr conform conform-lua lua-files test lua play audio-test p8-carts float-fold sources-test wasm-check wasm-test wasm-table wamr compiled-test compiled-test-offline cover-test manifest-test sounds-test
 
 all: $(LIB) $(REPLAY)
 
@@ -180,6 +180,22 @@ $(SPRSWEEP): test/spr_scale_sweep.c $(LIB)
 
 spr-sweep: $(SPRSWEEP)
 	./$(SPRSWEEP)
+
+# moy_bitmap_sspr against the stretch formula it shortcuts, swept over every
+# edge (test/bitmap_sspr_test.c). Built once per pixel type, from the sources,
+# because the 565 build is the one the reference console draws with.
+BMSSPR := build/bitmap_sspr_test
+BMSSPR565 := build/bitmap_sspr_test565
+$(BMSSPR): test/bitmap_sspr_test.c $(LIB)
+	@mkdir -p build
+	$(CC) $(CFLAGS) $< $(LIB) $(LDLIBS) -o $@
+$(BMSSPR565): test/bitmap_sspr_test.c $(SRC) include/moy.h
+	@mkdir -p build
+	$(CC) $(CFLAGS) -DMOY_PIXEL_RGB565 $< src/moy_canvas.c src/moy_sprite.c src/moy_data.c $(LDLIBS) -o $@
+
+bitmap-sspr: $(BMSSPR) $(BMSSPR565)
+	./$(BMSSPR)
+	./$(BMSSPR565)
 
 # The machine's number coercion, held equal to the double-precision form it
 # replaced over the float bit patterns -- the change that moved it into
@@ -384,7 +400,7 @@ manifest-test:
 sounds-test:
 	python3 test/sounds_test.py
 
-test: conform conform-lua lua-files ext-test sources-test touch-lua touch-test audio-test lowres spr-sweep p8-test p8-carts wasm-check wasm-table compiled-test-offline cover-test manifest-test sounds-test
+test: conform conform-lua lua-files ext-test sources-test touch-lua touch-test audio-test lowres spr-sweep bitmap-sspr p8-test p8-carts wasm-check wasm-table compiled-test-offline cover-test manifest-test sounds-test
 
 clean:
 	rm -f $(OBJ) $(LUA_OBJ) src/moy_lua.o src/moy_p8.o $(LIB)
