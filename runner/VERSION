@@ -6,23 +6,23 @@
       "sha256": "1b34b1ba657b1838b8f515614c867b4bb602b499b20ece43bf16ece60e94fd29"
     },
     "index.html": {
-      "bytes": 8572,
-      "sha256": "e2c04b5260080b75f53d90ce14cec2a64aaaf46068290c1a37115796ac1f6a8b"
+      "bytes": 8798,
+      "sha256": "bd8b5eeab2afde0da8f4fa5395451195a27cb03b2beb4b10cdd8369b112abb03"
     },
     "moy.mjs": {
-      "bytes": 17880,
-      "sha256": "77183a10d92ee39ec1699cb6638cbc9c4692fda92480a778afa02ef971f394cf"
+      "bytes": 18038,
+      "sha256": "f0e615a44705c1ce71e048f17733e6dd25e58b260ccf50dec5ac75b10990ca0c"
     },
     "moy.wasm": {
-      "bytes": 373976,
-      "sha256": "fc38c500ec27d27ab0503ea96e6450324b174d504e12720befef90ae9203a00b"
+      "bytes": 377100,
+      "sha256": "762be39f1da04425693b68c5a1c8abfc709123ef868a2bfc0899291242466b6c"
     },
     "player.js": {
-      "bytes": 29673,
-      "sha256": "088642c655180474bcda54183b253bf045c45d769507e14507f5d20339a6674c"
+      "bytes": 30791,
+      "sha256": "dd400e26048deaf9300c87ce76ad000a149b6b1530f0318be438ccadd03a56ee"
     }
   },
-  "inputs_sha256": "938a09969e7fc53ced631a4ff2cdb28e9184e050611dbf990b0d6125fea90b1c",
+  "inputs_sha256": "e373d3d932ba5cfecafe629887cbb22191a21070e3ab224951c0c02ceac0a57b",
   "source": {
     "branch": "",
     "commit": "",

@@ -32,6 +32,10 @@
   /* The console's pixels are the point: never smooth them, and never let the
      browser's default image scaling turn a 320x240 canvas into a blur. */
   #screen { image-rendering: pixelated; image-rendering: crisp-edges; background: #000; display: block; }
+  /* Every finger on the canvas is the cart's (touch(0) .. touch(4)): a second
+     one must reach it as a pointer, never start the browser's pinch zoom, which
+     would cancel the first. */
+  #screen { touch-action: none; }
   /* The canvas is focused on every gesture so an EMBEDDED player owns the
      keyboard (see grabFocus in player.js). tabindex="-1" keeps it out of the
      host page's tab order, so the ring would only ever appear on a click --

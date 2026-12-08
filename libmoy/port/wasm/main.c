@@ -410,7 +410,6 @@ static void load_map(void)
 
 static uint8_t held[MOY_BTN_COUNT];
 static uint8_t prev[MOY_BTN_COUNT];
-static int touch_x, touch_y, touch_down, touch_prev;
 static int key_down[256], key_edge[256], key_last;
 static int text_mode = 0;
 static double now_ms = 0;
@@ -449,18 +448,154 @@ static void h_pmem_set(void *u, int s, int32_t v)
 
 static void h_quit(void *u) { (void)u; running = 0; }
 
-/* SPEC.md 7.3: x, y, TAPPED, HELD -- and nil only when the platform has no
- * pointer at all. A browser always has one (mouse, pen or finger), so slot 0
- * always answers; a cart that wants "is anything touching" reads `held`.
- * This page reads one pointer, so slots 1..4 are nil. */
+/* -- touch slots (SPEC.md 7.3) -------------------------------------------- */
+/* The page hands over every pointer on the canvas while it is pressed -- a
+ * mouse button, a pen, each finger -- as a CONTACT by its pointerId
+ * (moy_web_contact), and the idle mouse's place (moy_web_hover). Each tick
+ * deals them into touch(0), the pointer, and slots 1..4, as moycore's Input
+ * does (its set_contacts holds the model; conformance/touch.json its cases):
+ *
+ *   - the pointer follows a contact that presses while it is free, to that
+ *     contact's lift, and then stays where it lifted, not held;
+ *   - every other contact takes the lowest free slot of 1..4 to its lift, and
+ *     one that finds none is not the cart's until it lifts;
+ *   - a contact that pressed and lifted between two ticks is there for one
+ *     tick, tapped and not held, so a quick tap is never lost to a slow tick;
+ *   - a slot's place is clamped to the canvas.
+ *
+ * A browser always has a pointer, so touch(0) always answers. */
+#define WEB_SLOTS    5          /* touch(0) .. touch(4) */
+#define WEB_CONTACTS 16         /* pointers down at once this page follows */
+
+typedef struct { int id, x, y; } web_contact;
+
+static web_contact down_c[WEB_CONTACTS];  /* down now, in the order they pressed */
+static int down_seen[WEB_CONTACTS];       /* a tick has dealt it */
+static int n_down;
+static web_contact taps_c[WEB_CONTACTS];  /* pressed and lifted since the last tick */
+static int n_taps;
+static web_contact refused_c[WEB_CONTACTS]; /* found no slot: not the cart's to its lift */
+static int n_refused;
+
+static int ptr_x, ptr_y, ptr_held, ptr_was_held, ptr_tapped;
+static int ptr_bound, ptr_id;             /* the contact the pointer follows */
+static int ptr_tap, ptr_tap_x, ptr_tap_y; /* a tap the pointer takes next tick */
+
+static struct { int used, id, x, y, tapped, held; } slot[WEB_SLOTS];  /* 1..4 */
+
+/* How many touches at once this page reads, for a cart's `needs`: the page
+ * says (moy_web_touches), and a browser always has at least its pointer. */
+static int page_touches = 1;
+
+static void touch_reset(void)
+{
+    n_down = n_taps = n_refused = 0;
+    ptr_x = ptr_y = ptr_held = ptr_was_held = ptr_tapped = 0;
+    ptr_bound = ptr_id = ptr_tap = ptr_tap_x = ptr_tap_y = 0;
+    memset(slot, 0, sizeof slot);
+}
+
+static int clampi(int v, int lo, int hi) { return v < lo ? lo : v > hi ? hi : v; }
+
+static const web_contact *find(const web_contact *c, int n, int id)
+{
+    int i;
+    for (i = 0; i < n; i++) if (c[i].id == id) return &c[i];
+    return NULL;
+}
+
+/* A new contact: the pointer when it is free, else the lowest free slot. */
+static void take(int id, int x, int y, int is_held)
+{
+    int k;
+    if (!ptr_bound && !ptr_tap && !ptr_held) {
+        if (is_held) { ptr_bound = 1; ptr_id = id; ptr_x = x; ptr_y = y; ptr_held = 1; }
+        else { ptr_tap = 1; ptr_tap_x = x; ptr_tap_y = y; }
+        return;
+    }
+    for (k = 1; k < WEB_SLOTS; k++)
+        if (!slot[k].used) {
+            slot[k].used = 1;
+            slot[k].id = id;
+            slot[k].x = clampi(x, 0, cw - 1);
+            slot[k].y = clampi(y, 0, ch - 1);
+            slot[k].tapped = 1;
+            slot[k].held = is_held;
+            return;
+        }
+    if (is_held && n_refused < WEB_CONTACTS) refused_c[n_refused++] = (web_contact){id, x, y};
+}
+
+static int in_slot(int id)
+{
+    int k;
+    for (k = 1; k < WEB_SLOTS; k++) if (slot[k].used && slot[k].id == id) return 1;
+    return 0;
+}
+
+/* The tick's contacts into the pointer and the slots; then the pointer's edge. */
+static void touch_tick(void)
+{
+    const web_contact *c;
+    int i, k, n, was;
+
+    if (ptr_bound) {
+        if ((c = find(down_c, n_down, ptr_id)) != NULL) { ptr_x = c->x; ptr_y = c->y; ptr_held = 1; }
+        else { ptr_held = 0; ptr_bound = 0; }
+    }
+    for (k = 1; k < WEB_SLOTS; k++) {
+        if (!slot[k].used) continue;
+        if ((c = find(down_c, n_down, slot[k].id)) == NULL) { slot[k].used = 0; continue; }
+        slot[k].x = clampi(c->x, 0, cw - 1);
+        slot[k].y = clampi(c->y, 0, ch - 1);
+        slot[k].tapped = 0;
+        slot[k].held = 1;
+    }
+    for (i = n = 0; i < n_refused; i++)
+        if (find(down_c, n_down, refused_c[i].id)) refused_c[n++] = refused_c[i];
+    n_refused = n;
+    for (i = 0; i < n_down; i++) {
+        c = &down_c[i];
+        down_seen[i] = 1;
+        if ((ptr_bound && c->id == ptr_id) || in_slot(c->id) || find(refused_c, n_refused, c->id))
+            continue;
+        take(c->id, c->x, c->y, 1);
+    }
+    for (i = 0; i < n_taps; i++) {
+        c = &taps_c[i];
+        if (!find(down_c, n_down, c->id) && !(ptr_bound && c->id == ptr_id) && !in_slot(c->id))
+            take(c->id, c->x, c->y, 0);
+    }
+    n_taps = 0;
+
+    was = ptr_was_held;
+    ptr_was_held = ptr_held;
+    ptr_tapped = ptr_held && !was;
+    if (ptr_tap) {
+        ptr_x = ptr_tap_x;
+        ptr_y = ptr_tap_y;
+        ptr_held = 0;
+        ptr_tapped = 1;
+        ptr_tap = 0;
+    }
+}
+
+/* SPEC.md 7.3: x, y, TAPPED, HELD of slot i, or nil (0) when nothing holds it. */
 static int h_touch(void *u, int i, int out[4])
 {
     (void)u;
-    if (i != 0) return 0;
-    out[0] = touch_x;
-    out[1] = touch_y;
-    out[2] = touch_down && !touch_prev;      /* the press edge, this tick only */
-    out[3] = touch_down;
+    if (i == 0) {
+        out[0] = ptr_x;
+        out[1] = ptr_y;
+        out[2] = ptr_tapped;
+        out[3] = ptr_held;
+        return 1;
+    }
+    if (i < 1 || i >= WEB_SLOTS || !slot[i].used) return 0;
+    out[0] = slot[i].x;
+    out[1] = slot[i].y;
+    out[2] = slot[i].tapped;
+    out[3] = slot[i].held;
     return 1;
 }
 
@@ -608,7 +743,7 @@ KEEP void moy_web_reset(void)
     key_last = 0;
     audio_used = 0;
     moy_stream_init(&pcm, pcm_ring, WEB_CART_SND_DEPTH, WEB_CART_SND_RATE);
-    touch_x = touch_y = touch_down = touch_prev = 0;
+    touch_reset();
     text_mode = 0;
     now_ms = 0;
 }
@@ -669,6 +804,15 @@ KEEP int moy_web_boot(uint32_t seed)
         snprintf(errmsg, sizeof errmsg,
                  "this cart needs a newer console: it is \"%s\", this player "
                  "runs \"moy-%d\" (SPEC.md 13)", format_s, MOY_FORMAT_LEVEL);
+        return 1;
+    }
+    /* SPEC.md 7.3: a cart that needs more touches at once than this page
+     * reads is refused before any of it runs, as a runtime it lacks is. */
+    if (moy_manifest_needs_touch(manifest) > page_touches) {
+        snprintf(errmsg, sizeof errmsg,
+                 "this cart needs a multi-touch screen: it is played with %ld "
+                 "fingers on the screen at once, and this page reads %d "
+                 "(SPEC.md 7.3)", moy_manifest_needs_touch(manifest), page_touches);
         return 1;
     }
     moy_manifest_str(manifest, "runtime", runtime_s, sizeof runtime_s);
@@ -852,12 +996,38 @@ KEEP void moy_web_button(int b, int down)
     if (b >= 0 && b < MOY_BTN_COUNT) held[b] = down ? 1 : 0;
 }
 
-KEEP void moy_web_touch(int x, int y, int down)
+/* A pointer on the canvas, by its pointerId: down (or moved while down) at
+ * x, y in canvas coordinates, or lifted there. One that lifts before a tick
+ * has dealt it is a tap, kept for the next tick. */
+KEEP void moy_web_contact(int id, int x, int y, int down)
 {
-    touch_x = x;
-    touch_y = y;
-    touch_down = down ? 1 : 0;
+    int i;
+    for (i = 0; i < n_down && down_c[i].id != id; i++) {}
+    if (down) {
+        if (i == n_down) {
+            if (n_down == WEB_CONTACTS) return;
+            down_seen[n_down++] = 0;
+        }
+        down_c[i] = (web_contact){id, x, y};
+        return;
+    }
+    if (i == n_down) return;
+    if (!down_seen[i] && n_taps < WEB_CONTACTS) taps_c[n_taps++] = (web_contact){id, x, y};
+    for (; i + 1 < n_down; i++) { down_c[i] = down_c[i + 1]; down_seen[i] = down_seen[i + 1]; }
+    n_down--;
 }
+
+/* The idle mouse: touch(0)'s place while nothing presses. */
+KEEP void moy_web_hover(int x, int y)
+{
+    if (ptr_bound || ptr_tap || ptr_held) return;
+    ptr_x = x;
+    ptr_y = y;
+}
+
+/* How many touches at once this page reads (its navigator.maxTouchPoints, 1
+ * for a mouse alone), which a cart's `needs` is held to at boot. */
+KEEP void moy_web_touches(int n) { page_touches = n < 1 ? 1 : n > WEB_SLOTS ? WEB_SLOTS : n; }
 
 KEEP void moy_web_key(int code, int down)
 {
@@ -869,15 +1039,15 @@ KEEP void moy_web_key(int code, int down)
 
 /* -- the frame ------------------------------------------------------------ */
 
-/* The btnp, key and tap edges are latched for exactly one tick, and cleared
+/* The btnp and key edges are latched for exactly one tick, and cleared
  * AFTER the cart has seen them -- clearing on the way in would race a press
- * that arrived between frames and drop it entirely. */
+ * that arrived between frames and drop it entirely. The touch edges are
+ * touch_tick's, which keeps a tap that pressed and lifted between frames. */
 static void latch(void)
 {
     int i;
     for (i = 0; i < MOY_BTN_COUNT; i++) prev[i] = held[i];
     memset(key_edge, 0, sizeof key_edge);
-    touch_prev = touch_down;
 }
 
 /* One tick: input edges, update, draw, colour. Returns 0 while the cart is
@@ -894,6 +1064,7 @@ KEEP int moy_web_frame(float dt, double t_ms)
     if (dt > 0.25f) dt = 0.25f;
     if (dt < 0.0f) dt = 0.0f;
 
+    touch_tick();
     moy_reset_state(&canvas);                /* draw state is per-frame (6) */
     if (moy_lua_update(L, dt, errmsg, sizeof errmsg)) { running = 0; return 1; }
     if (moy_lua_draw(L, errmsg, sizeof errmsg))       { running = 0; return 1; }
@@ -930,6 +1101,7 @@ KEEP const char *moy_web_module(long *len)
 KEEP void moy_web_wasm_tick(double t_ms)
 {
     now_ms = t_ms;
+    touch_tick();
     web_cart_reset_state();                   /* draw state is per-frame (6) */
 }
 
