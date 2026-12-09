@@ -6,11 +6,16 @@
     are the case's, nil as null.
   * the api's touch() is touch(0), and an index outside 0..4 is nil.
   * no case's answers are all nil, which every host would pass.
+  * the browser player's module, under node, reaches the same answers from
+    the page's contacts, and refuses a cart that needs more touches at once
+    than the page reads (libmoy/port/wasm/touch.mjs).
 
 Run by `make touch-test`; the Lua binding's half is `make touch-lua`.
 """
 import json
 import os
+import shutil
+import subprocess
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -21,6 +26,8 @@ from moycore.api import Input, TOUCHES, make_api              # noqa: E402
 from moycore.canvas import Canvas                             # noqa: E402
 
 CASES = os.path.join(ROOT, "conformance", "touch.json")
+WEB_TOUCH = os.path.join(ROOT, "libmoy", "port", "wasm", "touch.mjs")
+WEB_MODULE = os.path.join(ROOT, "runner", "moy.mjs")
 
 
 def answers(inp):
@@ -60,6 +67,13 @@ def main():
         if api["touch"](i) is not None:
             print("FAIL touch(%d) is not nil" % i)
             bad += 1
+
+    node = shutil.which("node")
+    if not node or not os.path.isfile(WEB_MODULE):
+        print("  skip no node or no runner/: the browser player's slots are not run")
+    elif subprocess.run([node, WEB_TOUCH, "--module", WEB_MODULE]).returncode != 0:
+        print("FAIL the browser player's slots or needs")
+        bad += 1
 
     print("touch-test: %d cases%s" % (len(cases), ", %d failed" % bad if bad else ", every answer"))
     return 1 if bad else 0

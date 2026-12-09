@@ -39,7 +39,7 @@ find "${OUT}" -maxdepth 1 -type f \
 # and each one is in main.c or embed.c with EMSCRIPTEN_KEEPALIVE beside it.
 EXPORTS='["_main","_malloc","_free"'
 EXPORTS+=',"_moy_web_reset","_moy_web_file","_moy_web_boot","_moy_web_frame"'
-EXPORTS+=',"_moy_web_button","_moy_web_touch","_moy_web_key"'
+EXPORTS+=',"_moy_web_button","_moy_web_contact","_moy_web_hover","_moy_web_touches","_moy_web_key"'
 EXPORTS+=',"_moy_web_pixels","_moy_web_indices"'
 EXPORTS+=',"_moy_web_width","_moy_web_height","_moy_web_fps"'
 EXPORTS+=',"_moy_web_title","_moy_web_error","_moy_web_running","_moy_web_textmode"'

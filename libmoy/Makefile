@@ -148,6 +148,8 @@ touch-lua: $(RUNCART)
 	./$(RUNCART) test/touch.moy build/touch.bin --frames 4 --touch 2:41:42@1-2
 	@echo "touch-lua: touch(i) answers each slot"
 
+# touch.json's cases against moycore, and, with node and runner/, against the
+# browser player's module (port/wasm/touch.mjs), which also holds it to `needs`.
 touch-test:
 	cd $(SPEC) && python3 libmoy/test/touch_test.py
 
