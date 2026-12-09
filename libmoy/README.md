@@ -54,8 +54,9 @@ start here.
 
 **Here:** the indexed raster at any of SPEC.md §3.1's three canvas sizes and
 every SPEC.md §6 verb, camera / clip / pal / palt, sprites with flips, scales
-and colorkeys, `sspr`, the tilemap, the 8×8 font, the 64-entry palette,
-RGB888/RGB565 resolution at flush time, the Lua binding with SPEC.md §4.1's
+and colorkeys, `sspr`, `sspr`'s stretch sampled from an index bitmap of any
+size (`moy_bitmap_sspr`, for a host's own pictures beside the sheet), the
+tilemap, the 8×8 font, the 64-entry palette, RGB888/RGB565 resolution at flush time, the Lua binding with SPEC.md §4.1's
 sandbox, the wasm binding behind a build flag (below), and — as a separate,
 optional module — the whole of SPEC.md §8's
 synthesizer (`include/moy_audio.h`: eight waveforms, seven effects, the sfx step

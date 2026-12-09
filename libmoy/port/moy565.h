@@ -23,6 +23,7 @@
 #ifndef MOY565_H_INCLUDED
 #define MOY565_H_INCLUDED
 
+#define moy_bitmap_sspr       moy565_bitmap_sspr
 #define moy_blit_window       moy565_blit_window
 #define moy_camera            moy565_camera
 #define moy_camera_reset      moy565_camera_reset
