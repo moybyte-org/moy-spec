@@ -245,8 +245,14 @@ local function L_min(a, b) return mmin(a or 0, b or 0) end
 local function L_max(a, b) return mmax(a or 0, b or 0) end
 local function L_mid(a, b, c) return L_max(L_min(a, b), L_min(L_max(a, b), c)) end
 local function L_sgn(x) if (x or 0) < 0 then return -1 end return 1 end
-local function L_sin(t) return -msin((t or 0) * 6.283185307179586) end
-local function L_cos(t) return mcos((t or 0) * 6.283185307179586) end
+local mceil = math.ceil
+local function L_turn(t)
+  t = (t or 0) * 1
+  if t >= 1 or t <= -1 then t = t - (t < 0 and mceil(t) or mfloor(t)) end
+  return t
+end
+local function L_sin(t) return -msin(L_turn(t) * 6.283185307179586) end
+local function L_cos(t) return mcos(L_turn(t) * 6.283185307179586) end
 local function L_atan2(dx, dy)
   return matan(-(dy or 0), dx or 0) / 6.283185307179586 % 1
 end
@@ -313,6 +319,27 @@ function num_checks()
     same("mid of one", call1(__moy_mid, ARGS[i]), call1(L_mid, ARGS[i]))
     same("mid of two", call1(__moy_mid, ARGS[i], 5), call1(L_mid, ARGS[i], 5))
   end
+
+  -- PICO-8's angles repeat every whole turn exactly, and the whole turns are
+  -- taken off before the multiply: a turn inside (-1, 1) is what it always
+  -- was, and a large one is its fraction's, signs and all.
+  for k = -999, 999 do
+    local t = k / 1000
+    same("sin(" .. t .. ") inside one turn", __moy_sin(t), -msin(t * 6.283185307179586))
+    same("cos(" .. t .. ") inside one turn", __moy_cos(t), mcos(t * 6.283185307179586))
+  end
+  for _, f in ipairs({0, 0.0625, 0.125, 0.25, 0.375, 0.5, 0.75, 0.8125}) do
+    for _, n in ipairs({1, 2, 7, 33, 100, 1000, 32767, -1, -7, -1000, -32768}) do
+      local g = n < 0 and -f or f
+      same("sin(" .. (n + g) .. ") is sin(" .. g .. ")", __moy_sin(n + g), __moy_sin(g))
+      same("cos(" .. (n + g) .. ") is cos(" .. g .. ")", __moy_cos(n + g), __moy_cos(g))
+    end
+  end
+  check("sin is flipped", __moy_sin(0.25) == -1 and __moy_sin(0.75) == 1
+        and __moy_sin(-0.25) == 1)
+  check("a quarter turn lands exactly however many turns precede it",
+        __moy_sin(1000.25) == -1 and __moy_sin(32767.75) == 1
+        and __moy_cos(-1000.5) == -1 and __moy_cos(5) == 1 and __moy_sin(5) == __moy_sin(0))
 
   -- min/max hand back the ARGUMENT, so an integer stays an integer
   check("min keeps the argument's type", math.type(__moy_min(1, 1.0)) == "integer")
