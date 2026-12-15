@@ -14,6 +14,14 @@ SPEC.md 6 requires the font to be byte-identical across implementations, so
 these bytes travel with every conforming console -- and this notice travels
 with them.
 
+## The PICO-8 font (`src/moy_p8.c`, `P8_GLYPHS`)
+
+The p8 machine's 3x5 text glyphs (characters 32-127) are the PICO-8 system
+font, by Lexaloffle Games, released under CC0; the bitmaps were read from
+fake-08's dump of PICO-8 memory at 0x5600. CC0 asks for no notice, so this one
+records the origin only. The 7x5 picture glyphs (`P8_WIDE`, 128-153) are this
+project's own drawings.
+
 ## The palette (`src/moy_data.c`, `moy_palette_default`)
 
 Generated from the spec's normative `palette.json`. Indices 0-15 are PICO-8's

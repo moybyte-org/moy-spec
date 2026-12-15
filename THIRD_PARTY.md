@@ -17,6 +17,18 @@ exact bytes normative — text conformance is a pixel diff, so a conforming
 console ships this glyph data. Shipping it means shipping the MIT notice above,
 the same as any other copy.
 
+## The PICO-8 font — `P8_GLYPHS` in `p8_lua_port.py` and `libmoy/src/moy_p8.c`
+
+The p8 shim's text (3×5 glyphs on a 4px advance, characters 32–127) is the
+PICO-8 system font, by Lexaloffle Games, released under CC0 (public domain
+dedication). The bitmaps were read from fake-08's dump of PICO-8 memory at
+`0x5600`. The two copies are one font, held equal by
+`libmoy/test/p8_font_check.py`. CC0 asks for no notice; the origin is recorded
+here as a fact about the data.
+
+The double-wide picture glyphs beside it (`P8_WIDE`, characters 128–153) are
+this repository's own drawings, not PICO-8's.
+
 ## `palette.json` — indices 0–15
 
 Palette entries 0–15 are PICO-8's base sixteen RGB values, reproduced so that
