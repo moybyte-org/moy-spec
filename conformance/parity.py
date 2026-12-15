@@ -10,13 +10,14 @@ It is also the honest answer to a fair objection: a second implementation of
 the same raster is a liability if it drifts. This is the thing that makes drift
 loud.
 
-Run it with the reference checkout available:
+Run it with the reference checkout available, named by --ref or by the
+MOYBYTE environment variable:
 
     python3 conformance/parity.py --ref /path/to/moybyte
+    MOYBYTE=/path/to/moybyte python3 conformance/parity.py
 
-Without --ref it looks in a few usual places and skips (exit 0, loudly) if it
-cannot find one -- so this is a developer check, not something that breaks a
-clone for someone who only has the spec repo.
+It is a developer check: no test or preflight step runs it, and without a
+reference checkout named it stops with exit 2 and says how to name one.
 
 WHAT THIS IS NOT: conformance. SPEC.md 11 makes the WebAssembly player the
 tiebreaker for golden frames, and this compares two Python rasterizers to each
@@ -32,19 +33,9 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import moycore                                    # noqa: E402
 from conformance import scenes                    # noqa: E402
 
-REF_CANDIDATES = (
-    os.environ.get("MOYBYTE"),
-    os.path.expanduser("~/Documents/Work/moybyte"),
-    os.path.expanduser("~/work/moybyte"),
-    os.path.expanduser("~/moybyte"),
-)
-
-
-def find_ref(explicit=None):
-    for path in ((explicit,) if explicit else REF_CANDIDATES):
-        if path and os.path.isfile(os.path.join(path, "runtime", "canvas.py")):
-            return path
-    return None
+def is_ref(path):
+    """True when path is a moybyte checkout: it holds runtime/canvas.py."""
+    return os.path.isfile(os.path.join(path, "runtime", "canvas.py"))
 
 
 def build_ref(ref_path):
@@ -133,12 +124,18 @@ def main(argv):
     explicit = None
     verbose = "-v" in argv or "--verbose" in argv
     if "--ref" in argv:
-        explicit = argv[argv.index("--ref") + 1]
-    ref = find_ref(explicit)
-    if ref is None:
-        print("parity: no reference implementation found -- skipping.")
-        print("        pass --ref /path/to/moybyte (or set MOYBYTE) to run it.")
-        return 0
+        i = argv.index("--ref") + 1
+        explicit = argv[i] if i < len(argv) else ""
+    ref = explicit if explicit is not None else os.environ.get("MOYBYTE")
+    if not ref:
+        print("parity: no reference implementation named.", file=sys.stderr)
+        print("        pass --ref /path/to/moybyte, or set MOYBYTE to that path.",
+              file=sys.stderr)
+        return 2
+    if not is_ref(ref):
+        print("parity: %s is not a moybyte checkout (no runtime/canvas.py)." % ref,
+              file=sys.stderr)
+        return 2
     print("parity: moycore vs %s" % ref)
     failures, skipped = run(ref, verbose)
     compared = len(scenes.SCENES) - len(skipped)
