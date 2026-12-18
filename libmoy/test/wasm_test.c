@@ -764,6 +764,57 @@ static void stream(void)
         printf("  ok   snd answers the room, queues to the depth, drains at the rate, traps outside memory\n");
 }
 
+/* -- sfx: the level-2 import and sfx_part ---------------------------------- */
+
+static int sfx_got[4][4], sfx_n;
+
+static void h_sfx(void *u, int n, int chan, int offset, int length)
+{
+    (void)u;
+    if (sfx_n < 4) {
+        sfx_got[sfx_n][0] = n; sfx_got[sfx_n][1] = chan;
+        sfx_got[sfx_n][2] = offset; sfx_got[sfx_n][3] = length;
+    }
+    sfx_n++;
+}
+
+/* One _update of `name`.wasm through a host's sfx hook: the calls it made,
+ * or -1 when it did not load or run. */
+static int sfx_update(const char *name, char *err, size_t errlen)
+{
+    char path[1024];
+    loaded l;
+    moy_wasm w;
+    int r = -1;
+    snprintf(path, sizeof path, "%s/%s.wasm", dir, name);
+    memset(&w, 0, sizeof w);
+    fresh_console();
+    con.host.sfx = h_sfx;
+    sfx_n = 0;
+    if (!load(path, &l, err, errlen) && !moy_wasm_check(l.module, l.copy, l.size, 1, err, errlen)
+        && !instantiate(&l, err, errlen) && !moy_wasm_open(&w, &con, l.env)
+        && !moy_wasm_init(&w, err, errlen) && !moy_wasm_update(&w, 1.0f / 30.0f, err, errlen))
+        r = sfx_n;
+    moy_wasm_close(&w);
+    unload(&l);
+    return r;
+}
+
+static void sfx_imports(void)
+{
+    char err[256] = "";
+    int f0 = failures;
+    int n = sfx_update("sfx_level2", err, sizeof err);
+    CHECK(n == 1 && sfx_got[0][0] == 7 && sfx_got[0][1] == -1 && sfx_got[0][2] == 0
+          && sfx_got[0][3] == 0, "sfx_level2: %d calls (%s)", n, err);
+    n = sfx_update("sfx", err, sizeof err);
+    CHECK(n == 2 && sfx_got[0][0] == 3 && sfx_got[0][1] == 1 && sfx_got[0][2] == 0
+          && sfx_got[0][3] == 0 && sfx_got[1][0] == 4 && sfx_got[1][1] == 2
+          && sfx_got[1][2] == 5 && sfx_got[1][3] == 6, "sfx: %d calls (%s)", n, err);
+    if (failures == f0)
+        printf("  ok   a level-2 module's sfx(n, chan) loads and plays; sfx_part carries offset and length\n");
+}
+
 /* -- play: the conformance player ------------------------------------------ */
 
 #define PLAY_STACK (256 * 1024)
@@ -1221,6 +1272,8 @@ int main(int argc, char **argv)
     stream();
     printf("wasm test: par\n");
     par_items();
+    printf("wasm test: sfx and sfx_part\n");
+    sfx_imports();
     printf("wasm test: the written-file store\n");
     files_store();
 

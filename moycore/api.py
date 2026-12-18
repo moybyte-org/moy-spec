@@ -537,9 +537,9 @@ def make_api(canvas, cart=None, input=None, audio=None, pmem=None,
     # Every one of these is a no-op without a backend. SPEC.md 8.3: a host that
     # cannot synthesize MUST NOT error, and silence is a valid rendering.
 
-    def sfx(n, chan=None):
+    def sfx(n, chan=None, offset=0, length=0):
         if audio is not None:
-            audio.sfx(n, chan)
+            audio.sfx(n, chan, offset, length)
 
     def music(track, loop=True):
         if audio is not None:

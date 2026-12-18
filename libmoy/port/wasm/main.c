@@ -678,7 +678,7 @@ static uint32_t h_snd(void *u, const uint8_t *frames, uint32_t n)
     return r;
 }
 
-static void h_sfx(void *u, int n, int chan) { (void)u; audio_used = 1; moy_audio_sfx(&audio, n, chan); }
+static void h_sfx(void *u, int n, int chan, int o, int l) { (void)u; audio_used = 1; moy_audio_sfx(&audio, n, chan, o, l); }
 static void h_beep(void *u, float f, float d) { (void)u; audio_used = 1; moy_audio_beep(&audio, f, d); }
 static void h_music(void *u, int t, int loop) { (void)u; audio_used = 1; moy_audio_music(&audio, t, loop); }
 static void h_music_stop(void *u) { (void)u; moy_audio_music_stop(&audio); }

@@ -1,4 +1,5 @@
-/* The host-dependent core verbs: view, background and the layers.
+/* The host-dependent core verbs: view, background and the layers, and the
+ * four arguments sfx hands its host.
  *
  * What is at stake is not "do the verbs work" but the rule that keeps them out
  * of SPEC.md 10: each does something truthful on a host that implements
@@ -46,6 +47,17 @@ static moy_pixel *h_layer_new(void *user, int w, int h)
 }
 static void h_view(void *user, int w, int h) { (void)user; view_w = w; view_h = h; }
 static void h_background(void *user, int c) { (void)user; bg_col = c; }
+
+static int sfx_got[8][4], sfx_n;
+static void h_sfx(void *user, int n, int chan, int offset, int length)
+{
+    (void)user;
+    if (sfx_n < 8) {
+        sfx_got[sfx_n][0] = n; sfx_got[sfx_n][1] = chan;
+        sfx_got[sfx_n][2] = offset; sfx_got[sfx_n][3] = length;
+        sfx_n++;
+    }
+}
 
 static lua_State *boot(moy_console *con, moy_canvas *cv, moy_pixel *fb,
                        moy_sheet *sh, moy_map *mp, int with_ext)
@@ -178,6 +190,24 @@ int main(void)
       ok("mget answers -1, the same nothing it answers off a real map",
          (int)lua_tointeger(L, -1) == -1);
       lua_pop(L, 1); }
+    lua_close(L);
+
+    puts("sfx hands the host its four arguments, defaults filled (SPEC.md 8.2)");
+    moy_canvas_init(&cv, fb, 32, 16);
+    moy_console_init(&con, &cv, NULL, NULL);
+    con.host.sfx = h_sfx;
+    L = luaL_newstate();
+    moy_lua_open(L, &con);
+    ok("sfx runs with one to four arguments",
+       run(L, "function _init()\n"
+              "  sfx(3)  sfx(4, 2, 5, 6)  sfx(7, nil, 2)  sfx(-1)  sfx(-2, 1)\n"
+              "end\n"));
+    {
+        static const int want[5][4] = {
+            {3, -1, 0, 0}, {4, 2, 5, 6}, {7, -1, 2, 0}, {-1, -1, 0, 0}, {-2, 1, 0, 0}};
+        ok("...each call as it was made", sfx_n == 5
+           && !memcmp(sfx_got, want, sizeof want));
+    }
     lua_close(L);
 
     printf("%s (%d failure%s)\n", fails ? "FAILED" : "all ok", fails,

@@ -141,6 +141,13 @@ at 16–31, so `pal(c, 128 + i)` lands on the real colour, and the tag `pico8`
 manifest's one record that it was converted, and what a store filters ports
 by. The author adds a genre and a description; a PICO-8 cart carries neither.
 
+**`sfx`, argument for argument.** `sfx(n, channel, offset, length)` is moy's own
+verb (SPEC.md §8.2), so a call plays the steps it names, `sfx(-1)` stops the
+effects and leaves the music, `sfx(-2)` releases a loop and `sfx(n, -2)` stops
+`n` on every channel. One note of difference: an imported looping sfx keeps only
+its notes up to the loop's end, so a released loop stops there, where PICO-8 plays
+on through the notes after it.
+
 **The label, as the cover.** A PICO-8 label is 128 × 128, which is exactly a
 cover's size (SPEC.md §3.6), so it becomes `cover.png` pixel for pixel: indexed,
 its PLTE PICO-8's sixteen and then the secret sixteen — every colour a label can
@@ -382,7 +389,6 @@ verdict names them per cart.
 | the mouse (`stat(32)`/`(33)`/`(34)`) | **real** — the console's own pointer, which is the glass on a board and a mouse on a desktop or in a browser. Enabled by `poke(0x5f2d, 1)` as it is there, latched once a tick beside the buttons. No wheel (`stat(36)` is 0) and no second or third button. **Where the mouse is when there is none:** p8 has no absent value for a cart to read — the machine always has a mouse somewhere — so "no pointer" is spelled as a position OFF THE SCREEN (−8, −8), which is what PICO-8 reports when the pointer leaves the 128×128 window and what a cart's own bounds guard is already written for. The position holds while there IS a pointer and through a released finger's linger, so a touch panel drags like a mouse; when the linger runs out it parks. A HOVERING source (desktop, browser) never expires and so never parks. That matters on glass, because a finger cannot be moved off the board the way a mouse can: `dungeons & diagrams` re-asserts its board cursor from the mouse every frame, *after* its own buttons have moved it, so a pointer that never leaves is a d-pad that never works again. Driven on a T-Deck 2026-09-12: a screen-centre touch reaches the cart as 66,66 of its own 128×128, the button reads 1 through a drag and 0 on release |
 | the frame cadence | the host's, not the shim's (§5): one tick per PICO-8 period on the host's clock, with the host's catch-up rule (extra ticks only while a tick costs under half the period, PICO-8's own line for two ticks per draw; past it a late frame slows time, as on PICO-8). `_draw` never runs before the first `_update`. A 60 fps cart on a host drawing 30 runs two ticks per draw, PICO-8's degraded mode, not something to improve on |
 | sfx/music memory (`0x3100`–`0x42ff`) | remembered, not played; the imported sounds play |
-| `sfx(n, ch, offset, len)` | the whole sound plays |
 | `cstore` | writes the ROM snapshot in memory; nothing reaches the cart file |
 | `0x5f2c` screen modes | the 64×64 and rotated modes are refused; the normal mode is a no-op |
 | bitplane masks (`0x5f5e`), sheet/screen remaps (`0x5f54`/`0x5f55`) | remembered, not applied |

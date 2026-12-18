@@ -145,25 +145,34 @@ def _touch_slots(code):
             return True
 
 
-def level_used(manifest, slots):
+# What raises a cart to each level above 1 (SPEC.md 13), as a finding says it.
+LEVEL_USES = {2: "needs, or touch slots above 0", 3: "a compiled cart's sfx_part"}
+
+
+def level_used(manifest, code_level):
     """The lowest format level that has everything the cart uses (SPEC.md
-    13): 2 for `needs` or `slots` (it reads touch slots above 0, or as a
-    compiled cart imports `touch`), else 1."""
-    return 2 if manifest.get("needs") is not None or slots else 1
+    13): `code_level`, what its code reaches -- 2 when it reads touch slots
+    above 0 or a compiled cart imports `touch`, 3 when a compiled cart
+    imports `sfx_part` -- and at least 2 for `needs`."""
+    return max(code_level, 2 if manifest.get("needs") is not None else 1)
 
 
-def check_level(manifest, slots, findings):
+def wasm_level(names):
+    """The level a compiled cart's "moy" imports reach (SPEC.md 13, 16.3)."""
+    return 3 if "sfx_part" in names else 2 if "touch" in names else 1
+
+
+def check_level(manifest, code_level, findings):
     """The declared level against the one the cart uses (SPEC.md 13)."""
     have = format_level(manifest.get("format"))
     if have is None or have > LEVEL:
         return
-    want = level_used(manifest, slots)
+    want = level_used(manifest, code_level)
     if have < want:
         findings.append(("error", "manifest.format",
-                         'format is "moy-%d" but the cart uses level %d (needs, or '
-                         'touch slots above 0): it must be "moy-%d", or a level-%d '
-                         "console runs it without them (SPEC.md 13)"
-                         % (have, want, want, have)))
+                         'format is "moy-%d" but the cart uses level %d (%s): it must '
+                         'be "moy-%d", or a level-%d console runs it without them '
+                         "(SPEC.md 13)" % (have, want, LEVEL_USES[want], want, have)))
     elif have > want:
         findings.append(("warn", "manifest.format",
                          'format is "moy-%d" but the cart uses nothing past level %d; '
@@ -357,7 +366,7 @@ def check_source(source, manifest, findings):
     kinds = manifest.get("input")
     needs = manifest.get("needs")
     slots = _touch_slots(code)
-    check_level(manifest, slots, findings)
+    check_level(manifest, 2 if slots else 1, findings)
     if slots and not needs:
         findings.append(("warn", "needs",
                          "reads touch slots above 0 but declares no \"needs\": a host "
@@ -585,8 +594,8 @@ def check_wasm_files(files, findings=None):
             imports = _wasm.parse(files[main])["imports"]
         except _wasm.ModuleError:
             imports = []
-        check_level(manifest, any(m == _wasm.IMPORT_MODULE and n == "touch"
-                                  for m, n, _, _ in imports), findings)
+        check_level(manifest, wasm_level({n for m, n, _, _ in imports
+                                          if m == _wasm.IMPORT_MODULE}), findings)
 
     sheet, tm = SpriteSheet(), TileMap()
     try:
