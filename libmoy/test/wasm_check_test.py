@@ -227,11 +227,14 @@ def cases():
     for bad in ("/saves/", "saves//", "../up", "a/./b", "a\\b", "", "x/" + "y" * 63, 7):
         expect("writable entry %r" % (bad,), cart_codes({"writable": [bad]}),
                "manifest.writable")
-    sfx = module(ok_mem, '(import "moy" "sfx" (func (param i32 i32 i32 i32)))')
-    for fmt, want in (("moy-2", "manifest.format"), ("moy-3", None)):
-        f = dict(files, **{"main.wasm": sfx, "manifest.json": json.dumps(
+    sfx = module(ok_mem, '(import "moy" "sfx" (func (param i32 i32)))')
+    part = module(ok_mem, '(import "moy" "sfx_part" (func (param i32 i32 i32 i32)))')
+    for name, blob, fmt, want in (("sfx", sfx, "moy-1", None),
+                                  ("sfx_part", part, "moy-2", "manifest.format"),
+                                  ("sfx_part", part, "moy-3", None)):
+        f = dict(files, **{"main.wasm": blob, "manifest.json": json.dumps(
             dict(manifest, format=fmt)).encode()})
-        expect("a compiled cart importing sfx as %s (SPEC.md 13)" % fmt,
+        expect("a compiled cart importing %s as %s (SPEC.md 13)" % (name, fmt),
                [c for lvl, c, _ in mc.check_wasm_files(f) if lvl == "error"], want)
     writer = module(ok_mem, '(import "moy" "write" (func (param i32 i32 i32 i32) '
                             '(result i32)))')

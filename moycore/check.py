@@ -146,20 +146,20 @@ def _touch_slots(code):
 
 
 # What raises a cart to each level above 1 (SPEC.md 13), as a finding says it.
-LEVEL_USES = {2: "needs, or touch slots above 0", 3: "a compiled cart's sfx"}
+LEVEL_USES = {2: "needs, or touch slots above 0", 3: "a compiled cart's sfx_part"}
 
 
 def level_used(manifest, code_level):
     """The lowest format level that has everything the cart uses (SPEC.md
     13): `code_level`, what its code reaches -- 2 when it reads touch slots
     above 0 or a compiled cart imports `touch`, 3 when a compiled cart
-    imports `sfx` -- and at least 2 for `needs`."""
+    imports `sfx_part` -- and at least 2 for `needs`."""
     return max(code_level, 2 if manifest.get("needs") is not None else 1)
 
 
 def wasm_level(names):
     """The level a compiled cart's "moy" imports reach (SPEC.md 13, 16.3)."""
-    return 3 if "sfx" in names else 2 if "touch" in names else 1
+    return 3 if "sfx_part" in names else 2 if "touch" in names else 1
 
 
 def check_level(manifest, code_level, findings):

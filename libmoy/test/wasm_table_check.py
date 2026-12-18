@@ -32,9 +32,10 @@ LIBMOY = os.path.dirname(HERE)
 ROOT = os.path.dirname(LIBMOY)
 
 # The imports this binding has and the Lua binding does not: the framebuffer,
-# the receiver a Lua layer method has for free, the sample stream and the
-# cart's own work across the cores.
-WASM_ONLY = {"blit", "blit565", "target", "snd", "par"}
+# the receiver a Lua layer method has for free, the sample stream, the cart's
+# own work across the cores, and sfx's four-argument form, kept apart from
+# sfx(n, chan) so a module built before it still loads.
+WASM_ONLY = {"blit", "blit565", "target", "snd", "par", "sfx_part"}
 
 # WAMR signature letter -> wasm value type. '*' and '~' are an i32 pointer and
 # the i32 length WAMR bounds-checks it by.
