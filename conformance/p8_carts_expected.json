@@ -40,8 +40,7 @@
       "note": "runs and animates; takes input",
       "reasons": [
         "it loads other carts (load) -- a multi-cart game; this console runs one cart at a time",
-        "it unpacks its data with 16.16 fixed-point shifts that this console's float numbers cannot reproduce",
-        "sfx() with an offset or length plays the whole sound"
+        "it unpacks its data with 16.16 fixed-point shifts that this console's float numbers cannot reproduce"
       ],
       "responds": true,
       "runs": true,
@@ -189,12 +188,10 @@
     "rubyeyes-6": {
       "animates": true,
       "note": "runs and animates; takes input",
-      "reasons": [
-        "sfx() with an offset or length plays the whole sound"
-      ],
+      "reasons": [],
       "responds": true,
       "runs": true,
-      "verdict": "gaps"
+      "verdict": "runs"
     },
     "terra_1cart-44": {
       "animates": false,
@@ -203,7 +200,6 @@
         "its pause-menu entries (menuitem) are not shown; the console owns the menu",
         "stat() reads zero: clock, CPU and audio counters are not measured",
         "it reads the mouse: the console's pointer drives stat(32)-(34), but there is no wheel and no second or third button",
-        "sfx() with an offset or length plays the whole sound",
         "serial() has nothing on the other end"
       ],
       "responds": false,

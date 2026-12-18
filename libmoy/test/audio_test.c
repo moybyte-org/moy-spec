@@ -167,7 +167,7 @@ static void clip_checks(void)
 
     /* unattached: silence, and the voice frees itself */
     moy_audio_init(&a, &bank, RATE);
-    moy_audio_sfx(&a, 0, 1);
+    moy_audio_sfx(&a, 0, 1, 0, 0);
     moy_audio_render(&a, buf, RATE / 20);
     check(rms(buf, RATE / 20) == 0.0f && !a.v[1].owner,
           "a clip with no frames is silence");
@@ -181,7 +181,7 @@ static void clip_checks(void)
           "a file no entry names attaches nowhere");
 
     moy_audio_init(&a, &bank, RATE);
-    moy_audio_sfx(&a, 0, -1);
+    moy_audio_sfx(&a, 0, -1, 0, 0);
     check(a.v[0].owner == 1, "sfx(n) puts a clip on a channel");
     moy_audio_render(&a, buf, RATE / 20);
     {
@@ -196,7 +196,7 @@ static void clip_checks(void)
     check(rms(buf + RATE / 20 + 100, RATE / 20 - 100) == 0.0f,
           "...and is silent after");
 
-    moy_audio_sfx(&a, 2, 3);
+    moy_audio_sfx(&a, 2, 3, 0, 0);
     moy_audio_render(&a, buf, RATE / 2);
     check(a.v[3].owner == 1 && rms(buf + RATE / 4, RATE / 4) > 1000.0f,
           "a looping clip keeps playing past its end");
@@ -230,7 +230,7 @@ static void play_one(moy_bank *bank, const char *json, int16_t *out, int n)
     moy_audio a;
     check(moy_bank_parse(bank, json) == 0, json);
     moy_audio_init(&a, bank, RATE);
-    moy_audio_sfx(&a, 0, 0);
+    moy_audio_sfx(&a, 0, 0, 0, 0);
     moy_audio_render(&a, out, n);
 }
 
@@ -315,6 +315,96 @@ static void chord_checks(void)
     }
 }
 
+/* SPEC.md 8.2's sfx(n, chan, offset, length), PICO-8's: a part of an effect,
+ * the length counted through a loop's repeats, and the two commands, which
+ * leave music's channels alone. At 10 steps a second a step is 4410 frames. */
+#define STEP (RATE / 10)
+static void offset_checks(void)
+{
+    static const int16_t silent[64];
+    moy_bank bank;
+    moy_audio a;
+    check(moy_bank_parse(&bank,
+        "{\"sfx\":[{\"speed\":10,\"steps\":[[57,0,7],[57,0,7],[57,0,7],[57,0,7],"
+        "                                  [57,0,7],[69,0,7],[69,0,7],[69,0,7]]},"
+        "         {\"speed\":10,\"loop\":true,\"loop_start\":2,"
+        "          \"steps\":[[45,1,6],[47,1,6],[49,1,6],[50,1,6]]},"
+        "         {\"clip\":\"c.pcm\"}],"
+        " \"music\":[{\"speed\":1,\"pattern\":[[1,1]]}]}") == 0,
+        "offset bank");
+    moy_bank_clip(&bank, "c.pcm", silent, 64);
+    moy_audio_init(&a, &bank, RATE);
+
+    moy_audio_sfx(&a, 0, 0, 3, 0);
+    check(a.v[0].owner == 1 && a.v[0].step == 3, "offset 3 starts at step 3");
+    moy_audio_render(&a, buf, STEP * 4 + STEP / 2);
+    check(a.v[0].owner == 1 && a.v[0].step == 7, "from 3, step 7 is the last");
+    moy_audio_render(&a, buf, STEP);
+    check(!a.v[0].owner, "from step 3 an 8-step effect ends after 5 steps");
+
+    moy_audio_sfx(&a, 0, 0, 5, 0);
+    moy_audio_render(&a, buf, STEP);
+    {
+        int c = crossings(buf, STEP);      /* A5: 880 Hz, 176 in 0.1 s */
+        check(c > 166 && c < 186, "offset 5 sounds step 5's note");
+    }
+    moy_audio_sound_stop(&a, -1);
+
+    moy_audio_sfx(&a, 0, 1, 2, 3);
+    moy_audio_render(&a, buf, STEP * 2 + STEP / 2);
+    check(a.v[1].owner == 1 && a.v[1].step == 4, "length 3: still in its third step");
+    moy_audio_render(&a, buf, STEP);
+    check(!a.v[1].owner, "length 3 plays 3 steps");
+
+    moy_audio_sfx(&a, 1, 0, 1, 7);
+    moy_audio_render(&a, buf, STEP * 6 + STEP / 2);
+    check(a.v[0].owner == 1 && a.v[0].step == 3,
+          "a looping effect's length counts its repeats: 1 2 3 2 3 2 3");
+    moy_audio_render(&a, buf, STEP);
+    check(!a.v[0].owner, "a looping effect with a length ends");
+
+    moy_audio_sfx(&a, 1, 0, 3, 0);
+    moy_audio_render(&a, buf, STEP + STEP / 2);
+    check(a.v[0].owner == 1 && a.v[0].step == 2,
+          "started past loop_start, it plays to its end and then loops");
+    moy_audio_sound_stop(&a, -1);
+
+    moy_audio_sfx(&a, 0, 0, 8, 0);
+    moy_audio_sfx(&a, 0, 1, 40, 2);
+    check(!a.v[0].owner && !a.v[1].owner, "an offset past the last step plays nothing");
+    moy_audio_sfx(&a, 0, 0, -4, 0);
+    check(a.v[0].owner == 1 && a.v[0].step == 0, "a negative offset is 0");
+    moy_audio_sfx(&a, 2, 1, 5, 1);
+    check(a.v[1].owner == 1 && a.v[1].cpos == 0 && !a.v[1].left,
+          "a clip is played whole");
+    moy_audio_sound_stop(&a, -1);
+
+    /* the commands: -1 stops, -2 releases, chan -2 stops n everywhere */
+    moy_audio_music(&a, 0, 1);              /* sfx 1 on voices 3 and 2 */
+    moy_audio_sfx(&a, 0, 0, 0, 0);
+    moy_audio_sfx(&a, 1, 1, 0, 0);
+    moy_audio_sfx(&a, -1, 1, 0, 0);
+    check(a.v[0].owner == 1 && !a.v[1].owner, "sfx(-1, 1) stops channel 1 alone");
+    moy_audio_sfx(&a, 1, 1, 0, 0);
+    moy_audio_sfx(&a, -1, -1, 0, 0);
+    check(!a.v[0].owner && !a.v[1].owner && a.v[2].owner == 2 && a.v[3].owner == 2,
+          "sfx(-1) stops every sfx channel and music plays on");
+    moy_audio_sfx(&a, 1, 1, 0, 0);
+    moy_audio_render(&a, buf, STEP * 2 + STEP / 2);
+    moy_audio_sfx(&a, -2, -1, 0, 0);
+    check(a.v[1].owner == 1 && a.v[1].noloop && !a.v[3].noloop,
+          "sfx(-2) releases the sfx loop, never music's");
+    moy_audio_render(&a, buf, STEP);
+    check(a.v[1].owner == 1, "a released loop plays to its end");
+    moy_audio_render(&a, buf, STEP);
+    check(!a.v[1].owner && a.v[3].owner == 2, "and stops there");
+    moy_audio_sfx(&a, 1, 0, 0, 0);
+    moy_audio_sfx(&a, 1, -2, 0, 0);
+    check(!a.v[0].owner && !a.v[2].owner && !a.v[3].owner,
+          "sfx(n, -2) stops n on every channel, music's too");
+    moy_audio_music_stop(&a);
+}
+
 int main(void)
 {
     moy_bank bank;
@@ -343,7 +433,7 @@ int main(void)
 
     /* -- pitch: A4 is 440 Hz --------------------------------------- */
     moy_audio_init(&a, &bank, RATE);
-    moy_audio_sfx(&a, 0, -1);           /* [57,0,7]: A4, square, 1 second */
+    moy_audio_sfx(&a, 0, -1, 0, 0);           /* [57,0,7]: A4, square, 1 second */
     moy_audio_render(&a, buf, RATE);
     {
         /* A 440 Hz square crosses zero 880 times a second. */
@@ -366,13 +456,13 @@ int main(void)
         check(moy_bank_parse(&bank,
             "{\"sfx\":[{\"speed\":8,\"steps\":[[57,0,7]]}]}") == 0, "unnamed bank");
         moy_audio_init(&a, &bank, RATE);
-        moy_audio_sfx(&a, 0, -1);
+        moy_audio_sfx(&a, 0, -1, 0, 0);
         moy_audio_render(&a, plain, 2205);
         for (i = 0; i < sizeof with / sizeof with[0]; i++) {
             check(moy_bank_parse(&bank, with[i]) == 0, "a named sfx parses");
             check(bank.nsfx == 1 && bank.sfx[0].nsteps == 1, "a name leaves the rest alone");
             moy_audio_init(&a, &bank, RATE);
-            moy_audio_sfx(&a, 0, -1);
+            moy_audio_sfx(&a, 0, -1, 0, 0);
             moy_audio_render(&a, named, 2205);
             check(memcmp(plain, named, sizeof plain) == 0, "a name never changes playback");
         }
@@ -382,7 +472,7 @@ int main(void)
     check(moy_bank_parse(&bank,
         "{\"sfx\":[{\"speed\":2,\"steps\":[[57,0,7,5]]}]}") == 0, "fade bank");
     moy_audio_init(&a, &bank, RATE);
-    moy_audio_sfx(&a, 0, -1);
+    moy_audio_sfx(&a, 0, -1, 0, 0);
     moy_audio_render(&a, buf, RATE / 2);
     check(rms(buf, RATE / 20) > 16.0f * rms(buf + RATE / 2 - RATE / 20, RATE / 20),
           "fade-out: the last 10%% is far quieter than the first");
@@ -398,8 +488,8 @@ int main(void)
           "row channel 0 plays on voice 3");
     check(a.v[2].owner == 2 && a.v[2].s == &bank.sfx[1],
           "row channel 1 plays on voice 2");
-    moy_audio_sfx(&a, 0, -1);
-    moy_audio_sfx(&a, 1, -1);
+    moy_audio_sfx(&a, 0, -1, 0, 0);
+    moy_audio_sfx(&a, 1, -1, 0, 0);
     check(a.v[0].owner == 1 && a.v[1].owner == 1,
           "sfx round-robin fills what music leaves free");
     check(a.v[2].owner == 2 && a.v[3].owner == 2,
@@ -412,13 +502,13 @@ int main(void)
     check(!a.v[0].owner && !a.v[1].owner, "sound_stop() stops everything");
 
     /* -- explicit channel, and stopping just it ---------------------- */
-    moy_audio_sfx(&a, 0, 2);
+    moy_audio_sfx(&a, 0, 2, 0, 0);
     check(a.v[2].owner == 1, "sfx(n, 2) takes voice 2");
     moy_audio_sound_stop(&a, 2);
     check(!a.v[2].owner, "sound_stop(2) stops voice 2");
 
     /* -- a looping sfx does not end --------------------------------- */
-    moy_audio_sfx(&a, 0, 0);
+    moy_audio_sfx(&a, 0, 0, 0, 0);
     moy_audio_render(&a, buf, RATE * 2);
     check(a.v[0].owner == 1, "a looping sfx still plays after 2s");
     moy_audio_sound_stop(&a, -1);
@@ -428,7 +518,7 @@ int main(void)
         "{\"sfx\":[{\"speed\":4,\"loop\":true,\"steps\":[[57,0,7,2]]}]}") == 0,
         "vibrato bank");
     moy_audio_init(&a, &bank, RATE);
-    moy_audio_sfx(&a, 0, 0);
+    moy_audio_sfx(&a, 0, 0, 0, 0);
     moy_audio_render(&a, buf, RATE);
     {
         /* A4 with vibrato: mean frequency stays ~440, every excursion within
@@ -444,7 +534,7 @@ int main(void)
         "{\"sfx\":[{\"speed\":2,\"steps\":[[30,3,7]]},"
         "         {\"speed\":2,\"steps\":[[78,3,7]]}]}") == 0, "noise bank");
     moy_audio_init(&a, &bank, RATE);
-    moy_audio_sfx(&a, 0, 0);
+    moy_audio_sfx(&a, 0, 0, 0, 0);
     moy_audio_render(&a, buf, RATE / 4);
     {
         int lo = crossings(buf, RATE / 4);
@@ -456,7 +546,7 @@ int main(void)
             if (buf[i] > peak) peak = buf[i];
         }
         moy_audio_sound_stop(&a, -1);
-        moy_audio_sfx(&a, 1, 0);
+        moy_audio_sfx(&a, 1, 0, 0, 0);
         moy_audio_render(&a, buf, RATE / 4);
         check(crossings(buf, RATE / 4) > 3 * lo,
               "noise pitch scales its brightness");
@@ -469,9 +559,9 @@ int main(void)
         "{\"sfx\":[{\"speed\":4,\"steps\":[[33,0,7]]},"
         "         {\"speed\":2,\"steps\":[[69,0,7,1]]}]}") == 0, "slide bank");
     moy_audio_init(&a, &bank, RATE);
-    moy_audio_sfx(&a, 0, 0);            /* A2, finishes... */
+    moy_audio_sfx(&a, 0, 0, 0, 0);            /* A2, finishes... */
     moy_audio_render(&a, buf, RATE / 4);
-    moy_audio_sfx(&a, 1, 0);            /* ...then A5 with eff=slide */
+    moy_audio_sfx(&a, 1, 0, 0, 0);            /* ...then A5 with eff=slide */
     moy_audio_render(&a, buf, RATE / 2);
     {
         /* Gliding A2 -> A5 over 0.5 s: the first fifth is near 110 Hz, the
@@ -492,7 +582,7 @@ int main(void)
         "{\"sfx\":[{\"speed\":4,\"steps\":[[33,0,7],[45,0,0]]}]}") == 0,
         "keyed-rest bank");
     moy_audio_init(&a, &bank, RATE);
-    moy_audio_sfx(&a, 0, 0);
+    moy_audio_sfx(&a, 0, 0, 0, 0);
     moy_audio_render(&a, buf, RATE);
     check(a.v[0].prev_pitch == 45.0f && a.v[0].prev_vol == 0.0f,
           "a silent step with a key still sets the slide origin");
@@ -503,7 +593,7 @@ int main(void)
         "\"steps\":[[33,0,7,6],[57,0,7,6],[33,0,7,6],[57,0,7,6]]}]}") == 0,
         "arp bank");
     moy_audio_init(&a, &bank, RATE);
-    moy_audio_sfx(&a, 0, 0);
+    moy_audio_sfx(&a, 0, 0, 0, 0);
     moy_audio_render(&a, buf, RATE / 4);
     {
         /* At 60 notes/s the window 1/60..2/60 s plays step 1 (A4): ~15
@@ -519,7 +609,7 @@ int main(void)
         " \"music\":[{\"pattern\":[[0,0,0,0]]}]}") == 0, "full-claim bank");
     moy_audio_init(&a, &bank, RATE);
     moy_audio_music(&a, 0, 1);
-    moy_audio_sfx(&a, 0, -1);
+    moy_audio_sfx(&a, 0, -1, 0, 0);
     check(a.v[0].owner == 1, "sfx on a full board steals voice 0");
 
     /* -- row_secs 0 holds the row ----------------------------------- */
@@ -541,7 +631,7 @@ int main(void)
 
     /* -- no bank: everything no-ops, render is silence --------------- */
     moy_audio_init(&a, NULL, RATE);
-    moy_audio_sfx(&a, 0, -1);
+    moy_audio_sfx(&a, 0, -1, 0, 0);
     moy_audio_music(&a, 0, 1);
     moy_audio_beep(&a, -1.0f, 0.0f);
     moy_audio_render(&a, buf, RATE / 10);
@@ -550,6 +640,7 @@ int main(void)
     stream_checks();
     clip_checks();
     chord_checks();
+    offset_checks();
 
     if (failures) {
         fprintf(stderr, "%d audio checks failed\n", failures);

@@ -6,7 +6,8 @@
 > optional: a host implements it or refuses its carts; covers (§3.6), a cart's
 > picture in a list; a cart's files, kept across runs (§9.1, §16.12); and touch
 > slots, several fingers at once, with `needs` for a cart that cannot do without
-> them (§7.3, format level 2).
+> them (§7.3, format level 2); and `sfx` from a step for a number of steps
+> (§8.2, format level 3 for a compiled cart).
 > Decisions worth arguing about are collected in §12 with their reasoning.
 
 **moy** is a virtual console: a fixed raster, a fixed palette, a fixed set of
@@ -1153,12 +1154,32 @@ Both live in the cart's `sounds.json`:
 
 | verb | effect |
 |---|---|
-| `sfx(n, chan)` | play bank effect `n`; `chan` optional, otherwise round-robin the channels music leaves free |
+| `sfx(n, chan, offset, length)` | play bank effect `n` from step `offset` for `length` steps; `chan` optional, otherwise round-robin the channels music leaves free. Below |
 | `beep(freq, dur)` | a tone at `freq` Hz for `dur` seconds (default 0.15), square wave at vol 6 |
 | `music(track, loop)` | start a music track (channels claimed from the top, §8); `loop` defaults true |
 | `music_stop()` | stop music |
 | `sound_stop(chan)` | stop one channel, or all if omitted |
 | `volume(level)` | master output level |
+
+`sfx` is PICO-8's, argument for argument:
+
+- **`offset`** (default 0) is the step the effect starts at; a negative one is 0.
+  An offset at or past the effect's last step plays nothing.
+- **`length`** (default 0) is how many steps play, counted from `offset` and on
+  through a loop's repeats, so a looping effect with a length ends after that many
+  steps. 0, or less, plays to the end — forever, for a looping effect.
+- A looping effect started past its `loop_start` plays from `offset` to its end,
+  then repeats `loop_start … end` as ever.
+- **`chan` −2** stops effect `n` on every channel it plays on.
+- **`n` −1** stops what `sfx` plays on `chan`, or on every channel when `chan` is
+  omitted or negative; **`n` −2** releases the loop there instead, so each effect
+  plays on to its end and stops. Neither touches the channels music is playing.
+- A clip (§8.4) has no steps: `offset` and `length` pass it by.
+- A music row plays each effect whole.
+
+An older host plays the whole effect, as it plays a chord step's root (§8.1), so a
+Lua cart's offset and length raise no level (§13). A compiled cart's `sfx` takes
+them as its third and fourth arguments, an import of another type (§16.3).
 
 A host with no audio hardware implements these as no-ops and still conforms — silence
 is a valid rendering. It MUST NOT error, and a cart MUST NOT depend on audio for
@@ -1604,6 +1625,21 @@ that names a pack it does not carry is a cart that breaks when it travels; a pit
 or rate field — one fixed format keeps every host's loader a copy, and a pitched
 sample is an instrument, which §8.3 does not have.
 
+### 12.12 — `sfx` plays part of an effect, as PICO-8's does.
+
+*Decided 2026-12-18.* PICO-8's `sfx(n, channel, offset, length)` starts an effect
+part-way and cuts it short, and carts lean on it: one effect holds a run of clicks
+and each call plays one, and a sound converted from elsewhere keeps its real length
+inside a bank of 64. Without it an imported cart plays every such call whole. §8.2
+takes the four arguments and the two commands (−1 stop, −2 release) with PICO-8's
+meanings, so the importer passes them through.
+
+**Cost:** the compiled binding's `sfx` changes type, so the level rises to 3 (§13) and
+a module built against level 2's `sfx(n, chan)` is refused when it loads.
+
+**Ruled out:** a second verb for a part of an effect — the verb table would carry
+two ways to play a sound, and the importer two spellings of one call.
+
 ---
 
 ## 13. Versioning
@@ -1613,9 +1649,10 @@ format. After 1.0, additive changes bump the minor version.
 
 A cart declares the minimum console it needs in `format` (§3.1): `"moy-"` and a
 **level**, a decimal integer from 1 with no sign and no leading zero. A cart's level
-is the lowest that has everything it uses. This document describes level 2: a cart
-that declares `needs`, calls `touch(i)` with an `i` above 0, or is a compiled cart
-importing `touch` (§7.3, §16.3) is `"moy-2"`, and every other cart is `"moy-1"`. A
+is the lowest that has everything it uses. This document describes level 3: a
+compiled cart importing `sfx` (§8.2, §16.3) is `"moy-3"`; a cart that declares
+`needs`, calls `touch(i)` with an `i` above 0, or is a compiled cart importing `touch`
+(§7.3, §16.3) is `"moy-2"`; and every other cart is `"moy-1"`. A
 host implements one level and compares the cart's with it as integers
 (`"moy-10"` is above `"moy-9"`). A cart at or below the host's level runs. A cart
 above it is refused before any of its code runs, as a newer console's cart, the way
@@ -1781,7 +1818,8 @@ naming the import, never run with the import unbound to trap when the cart first
 calls it.
 
 An import's type is its level's (§13): `touch` took its slot at level 2, as
-`touch(i, out)`. A module built against level 1's `touch(out)` imports it at another
+`touch(i, out)`, and `sfx` took its offset and length at level 3. A module built
+against level 1's `touch(out)`, or level 2's `sfx(n, chan)`, imports it at another
 type, which the table lacks, and is refused when it loads.
 
 `W` and `H` are not imports. The canvas is the manifest's (§1, §3.1) and a host

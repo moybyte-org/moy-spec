@@ -254,11 +254,11 @@ static void audio_cb(void *ud, Uint8 *stream, int len)
 #endif
 }
 
-static void h_sfx(void *u, int n, int chan)
+static void h_sfx(void *u, int n, int chan, int offset, int length)
 {
     (void)u;
     SDL_LockAudioDevice(adev);
-    moy_audio_sfx(&audio, n, chan);
+    moy_audio_sfx(&audio, n, chan, offset, length);
     SDL_UnlockAudioDevice(adev);
 }
 
