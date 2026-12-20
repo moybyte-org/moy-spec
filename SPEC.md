@@ -1279,6 +1279,12 @@ files (§9.1).
 `config.json` is a flat map of values a person can edit without touching code — the
 cart's own tuning surface, not a system feature.
 
+**`menuitem` is reserved for core.** A later level adds it as a verb: a cart's
+own rows on the host's pause menu, in PICO-8's shape (`menuitem(index, label,
+fn)`). Until that level no host defines a global or an import of that name, and
+no extension (§10) may take it. A cart that defines its own `menuitem`, as a
+converted PICO-8 cart's shim does (PICO8.md), keeps it.
+
 ### 9.1 Files — `read`, `write`, `erase` and `list`
 
 | verb | effect |
@@ -1364,6 +1370,13 @@ have no namespaces, and requiring `moybyte.table()` at the call site would make 
 cart's code — rather than its manifest — the place portability is declared. The
 manifest is the honest place: one line says what this cart needs, and a host can
 refuse it before a single frame runs.
+
+**A vendor field that changes how a cart runs comes with its extension.** A host
+ignores another implementation's manifest key (§3.1), so a cart that needs what
+such a field turns on also lists the vendor's extension, and a host without it
+refuses the cart before it starts. The reference console reserves one this way
+ahead of building it: `moybyte.world`, its 2D event world, configured by
+`"moybyte": {"world": {...}}` and required by `"extensions": ["moybyte.world"]`.
 
 A compiled cart reaches an extension's verbs through imports, and there the name
 is the namespace: they come from the import module the extension names, beside
