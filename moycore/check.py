@@ -27,7 +27,7 @@ from .cart import (FORMAT, VALID_FPS, INPUT_KINDS, ICON_MAX_TILES, CANVAS_SIZES,
                    MANIFEST, SPRITES, MAP, FLAGS, SOUNDS, SOURCES, parse_flags,
                    _text, DESCRIPTION_MAX, GENRES, TAGS_MAX, TAG_MAX, tag_ok, SOUND_NAME_MAX,
                    CLIP_FILES, CLIP_FRAMES, clip_name, LEVEL, format_level,
-                   parse_needs, CartError)
+                   parse_needs, parse_buttons, CartError)
 from .sheet import MAP_MAX, TILE_COUNT, SpriteSheet, TileMap, SheetError
 
 # SPEC.md 4.1: the available Lua standard library is EXACTLY base (minus these),
@@ -146,15 +146,24 @@ def _touch_slots(code):
 
 
 # What raises a cart to each level above 1 (SPEC.md 13), as a finding says it.
-LEVEL_USES = {2: "needs, or touch slots above 0", 3: "a compiled cart's sfx_part"}
+LEVEL_USES = {2: "needs, or touch slots above 0", 3: "a compiled cart's sfx_part",
+              4: "buttons, or a button after run (x y l r select start)"}
 
 
 def level_used(manifest, code_level):
     """The lowest format level that has everything the cart uses (SPEC.md
     13): `code_level`, what its code reaches -- 2 when it reads touch slots
     above 0 or a compiled cart imports `touch`, 3 when a compiled cart
-    imports `sfx_part` -- and at least 2 for `needs`."""
-    return max(code_level, 2 if manifest.get("needs") is not None else 1)
+    imports `sfx_part` -- at least 2 for `needs` and 4 for `buttons`."""
+    return max(code_level, 2 if manifest.get("needs") is not None else 1,
+               4 if manifest.get("buttons") is not None else 1)
+
+
+def _pad_buttons(code):
+    """Does `code` name one of the buttons after `run` as a string, as
+    btn("start") does (SPEC.md 7.3)?"""
+    from .cart import PAD_BUTTONS
+    return any(q + b + q in code for b in PAD_BUTTONS for q in ('"', "'"))
 
 
 def wasm_level(names):
@@ -190,6 +199,10 @@ def check_manifest(manifest, findings):
         parse_needs(manifest)
     except CartError as exc:
         findings.append(("error", "manifest.needs", str(exc)))
+    try:
+        parse_buttons(manifest)
+    except CartError as exc:
+        findings.append(("error", "manifest.buttons", str(exc)))
     if not manifest.get("title"):
         findings.append(("error", "manifest.title",
                          "title is required (SPEC.md 3.1)"))
@@ -366,7 +379,7 @@ def check_source(source, manifest, findings):
     kinds = manifest.get("input")
     needs = manifest.get("needs")
     slots = _touch_slots(code)
-    check_level(manifest, 2 if slots else 1, findings)
+    check_level(manifest, 4 if _pad_buttons(code) else 2 if slots else 1, findings)
     if slots and not needs:
         findings.append(("warn", "needs",
                          "reads touch slots above 0 but declares no \"needs\": a host "

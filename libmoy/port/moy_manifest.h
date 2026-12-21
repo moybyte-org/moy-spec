@@ -30,7 +30,7 @@
 /* SPEC.md 13: the format level the loaders implement, and the level a
  * manifest's `format` names -- "moy-" and a decimal integer from 1, no sign,
  * no leading zero -- or 0 when it names none. */
-#define MOY_FORMAT_LEVEL 3
+#define MOY_FORMAT_LEVEL 4
 static inline long moy_format_level(const char *s)
 {
     long n = 0;

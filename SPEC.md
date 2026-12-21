@@ -7,7 +7,9 @@
 > picture in a list; a cart's files, kept across runs (§9.1, §16.12); and touch
 > slots, several fingers at once, with `needs` for a cart that cannot do without
 > them (§7.3, format level 2); and `sfx` from a step for a number of steps
-> (§8.2; a compiled cart's `sfx_part` is format level 3).
+> (§8.2; a compiled cart's `sfx_part` is format level 3); and a pad's other
+> buttons, `x` `y` `l` `r` `select` `start`, with `"buttons"` naming the ones a
+> cart reads (§7.3, format level 4).
 > Decisions worth arguing about are collected in §12 with their reasoning.
 
 **moy** is a virtual console: a fixed raster, a fixed palette, a fixed set of
@@ -235,6 +237,7 @@ Lua; §16.1 says what changes.
 | `fps` | no | `30` (default), `60`, or `"free"` — see §5 |
 | `canvas` | no | raster size: `"320x240"` (default), `"160x120"` or `"128x128"` — see §1 |
 | `input` | no | input groups the cart reads — see §7.3 |
+| `buttons` | no | the optional buttons the cart reads, of `run` `x` `y` `l` `r` `select` `start` — see §7.3 |
 | `needs` | no | the least of an input group the cart cannot be played without — see §7.3 |
 | `palette` | no | 64 RGB hex strings replacing the default table — see §2.2 |
 | `extensions` | no | optional features required — see §10 |
@@ -911,6 +914,15 @@ the same physical controls.
 | `left` `right` `up` `down` | **yes** |
 | `a` `b` | **yes** |
 | `run` | no |
+| `x` `y` `l` `r` `select` `start` | no |
+
+The order of the table is the buttons' order, where a compiled cart passes a
+button as its index (§16): `left` 0 to `run` 6, then `x` 7, `y` 8, `l` 9,
+`r` 10, `select` 11, `start` 12. A host without a button answers false for it,
+always. The six after `run` are a pad's other buttons, for a cart that plays
+like a pad's game (an emulator's above all); a cart lists the ones it reads in
+the manifest's `"buttons"`, and a host draws a soft control for each it lists
+where it draws soft controls at all (§7.3's input groups).
 
 | verb | returns |
 |---|---|
@@ -937,7 +949,10 @@ never be a thing a cart has to declare.
 
 **The host owns exit.** There is no exit button in the console's input model, and no
 cart is required to provide one. How a player quits — a held key, a system button, a
-window close — is the host's business, and the cart never sees it.
+window close — is the host's business, and the cart never sees it. A host whose own
+exit is a pad's Start gives `start` to a cart that lists it in `"buttons"` and moves
+its exit elsewhere for that cart (a held Start, a system button), or answers false
+for `start`.
 
 **Optional input**, present only on hosts with the hardware:
 
@@ -1655,8 +1670,9 @@ format. After 1.0, additive changes bump the minor version.
 
 A cart declares the minimum console it needs in `format` (§3.1): `"moy-"` and a
 **level**, a decimal integer from 1 with no sign and no leading zero. A cart's level
-is the lowest that has everything it uses. This document describes level 3: a
-compiled cart importing `sfx_part` (§8.2, §16.3) is `"moy-3"`; a cart that declares
+is the lowest that has everything it uses. This document describes level 4: a cart
+that lists `"buttons"` or reads one of the buttons after `run` (`x` to `start`, §7.3)
+is `"moy-4"`; a compiled cart importing `sfx_part` (§8.2, §16.3) is `"moy-3"`; a cart that declares
 `needs`, calls `touch(i)` with an `i` above 0, or is a compiled cart importing `touch`
 (§7.3, §16.3) is `"moy-2"`; and every other cart is `"moy-1"`. A
 host implements one level and compares the cart's with it as integers
