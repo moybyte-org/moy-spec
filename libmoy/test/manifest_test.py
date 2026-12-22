@@ -247,8 +247,37 @@ def documents():
     expect("GUIDE.md's genres", tuple(re.findall(r"`([a-z]+)`", listed)), mcart.GENRES)
 
 
+def buttons():
+    """SPEC.md 7.3's "buttons": a list of the optional buttons, refused
+    otherwise; listing it, or reading one past `run`, is format level 4."""
+    expect("buttons read", cart(format="moy-4", buttons=["start", "select"]).manifest["buttons"],
+           ["start", "select"])
+    for bad in ("start", ["start", "home"], [4]):
+        try:
+            cart(format="moy-4", buttons=bad)
+            FAIL.append("buttons %r: loaded, wanted a CartError" % (bad,))
+        except mcart.CartError:
+            pass
+
+    def found(man, code):
+        man = dict({"title": "T"}, **man)
+        out = []
+        mcheck.check_manifest(man, out)
+        mcheck.check_level(man, mcheck.level_used(man, 4 if mcheck._pad_buttons(code) else 1), out)
+        return sorted(c for _, c, _ in out if c in ("manifest.buttons", "manifest.format"))
+    expect("buttons at moy-4", found({"format": "moy-4", "buttons": ["start"]}, ""), [])
+    expect("buttons below moy-4", found({"format": "moy-3", "buttons": ["start"]}, ""),
+           ["manifest.format"])
+    expect("a bad button", found({"format": "moy-4", "buttons": ["home"]}, ""),
+           ["manifest.buttons"])
+    expect("btn(\"start\") below moy-4",
+           found({"format": "moy-1"}, 'if btn("start") then end'), ["manifest.format"])
+    expect("btn(\"run\") at moy-1", found({"format": "moy-1"}, 'if btn("run") then end'), [])
+
+
 def main():
     documents()
+    buttons()
     reading()
     formats()
     player_formats()

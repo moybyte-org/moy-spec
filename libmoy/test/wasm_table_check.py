@@ -133,7 +133,7 @@ def check_cart_header(src, rows):
                  % (imp, ", ".join(map(str, params)), ", ".join(map(str, results)),
                     ", ".join(r["params"]), ", ".join(r["results"])))
     btn = next(r for r in rows if r["name"] == "btn")["notes"]
-    order = [n.upper() for n, _ in re.findall(r"(\w+) (\d)", re.search(r"-- (.*?) --", btn).group(1))]
+    order = [n.upper() for n, _ in re.findall(r"(\w+) (\d+)", re.search(r"-- (.*?) --", btn).group(1))]
     enum = re.search(r"enum \{ (MOY_LEFT[^}]*) \}", src)
     if not enum or [e.strip()[4:] for e in enum.group(1).split(",")] != order:
         fail("moy_cart.h's button names are not btn's indices %s" % order)
@@ -212,7 +212,7 @@ def main():
               % len(layer))
 
     btn = next(r for r in rows if r["name"] == "btn")["notes"]
-    order = re.findall(r"(\w+) (\d)", re.search(r"-- (.*?) --", btn).group(1))
+    order = re.findall(r"(\w+) (\d+)", re.search(r"-- (.*?) --", btn).group(1))
     lua_btns = re.findall(r'"(\w+)"', lua_block(lua, "BTN_NAMES[MOY_BTN_COUNT] = {"))
     if [n for n, _ in order] != lua_btns or [int(i) for _, i in order] != list(range(len(lua_btns))):
         fail("btn's indices %s are not moy_lua.c's buttons %s" % (order, lua_btns))

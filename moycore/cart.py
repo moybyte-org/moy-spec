@@ -27,7 +27,7 @@ import json
 from . import palette as _palette
 from .sheet import SpriteSheet, TileMap, SheetError
 
-LEVEL = 3                    # the format level this console implements (SPEC.md 13)
+LEVEL = 4                    # the format level this console implements (SPEC.md 13)
 FORMAT = "moy-%d" % LEVEL
 DEFAULT_MAIN = "main.lua"
 DEFAULT_FPS = 30
@@ -81,6 +81,29 @@ def parse_needs(manifest):
             raise CartError('manifest "needs" names "%s" but "input" does not list it '
                             "(SPEC.md 7.3)" % k)
     return dict(v)
+
+
+# The optional buttons a cart may list in "buttons" (SPEC.md 7.3).
+OPTIONAL_BUTTONS = ("run", "x", "y", "l", "r", "select", "start")
+# The buttons after `run`, which a format level 4 cart reads (SPEC.md 13).
+PAD_BUTTONS = OPTIONAL_BUTTONS[1:]
+
+
+def parse_buttons(manifest):
+    """The manifest's `buttons` (SPEC.md 7.3) as a tuple, () when it has none.
+    Raises CartError, the author's error named, for one that is not a list of
+    the optional buttons."""
+    v = manifest.get("buttons")
+    if v is None:
+        return ()
+    if not isinstance(v, (list, tuple)) or not all(isinstance(b, str) for b in v):
+        raise CartError('manifest "buttons" must be a list of names, ["start", "select"] '
+                        "(SPEC.md 7.3)")
+    for b in v:
+        if b not in OPTIONAL_BUTTONS:
+            raise CartError('manifest "buttons" names %r; the buttons it may name are: %s '
+                            "(SPEC.md 7.3)" % (b, ", ".join(OPTIONAL_BUTTONS)))
+    return tuple(v)
 
 
 def needs_unmet(needs, touches):
@@ -437,6 +460,7 @@ class Cart:
                 % (cv, ", ".join(CANVAS_SIZES)))
 
         needs = parse_needs(manifest)
+        parse_buttons(manifest)
         if touches is not None:
             why = needs_unmet(needs, touches)
             if why:

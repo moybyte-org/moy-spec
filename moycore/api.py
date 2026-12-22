@@ -13,7 +13,8 @@ by there being nothing here to enforce it against.
 
 from . import canvas as _canvas
 
-BUTTONS = ("left", "right", "up", "down", "a", "b", "run")
+BUTTONS = ("left", "right", "up", "down", "a", "b", "run",
+           "x", "y", "l", "r", "select", "start")
 REQUIRED_BUTTONS = ("left", "right", "up", "down", "a", "b")
 PMEM_SLOTS = 256
 PMEM_MIN = -2147483648

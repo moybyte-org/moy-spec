@@ -123,6 +123,12 @@ static const SDL_Scancode KEYMAP[MOY_BTN_COUNT][2] = {
     {SDL_SCANCODE_Z,     SDL_SCANCODE_J},
     {SDL_SCANCODE_X,     SDL_SCANCODE_K},
     {SDL_SCANCODE_RETURN, SDL_SCANCODE_SPACE},
+    {SDL_SCANCODE_C,     SDL_SCANCODE_L},           /* x */
+    {SDL_SCANCODE_V,     SDL_SCANCODE_I},           /* y */
+    {SDL_SCANCODE_Q,     SDL_SCANCODE_U},           /* l */
+    {SDL_SCANCODE_E,     SDL_SCANCODE_O},           /* r */
+    {SDL_SCANCODE_TAB,   SDL_SCANCODE_RSHIFT},      /* select */
+    {SDL_SCANCODE_BACKSPACE, SDL_SCANCODE_P},       /* start */
 };
 
 static int h_btn(void *u, moy_button b, int player)

@@ -253,7 +253,8 @@ function audioPump(dt) {
  * touchscreen and a handheld's d-pad all work unchanged is what "logical"
  * means. */
 
-const BTN = { LEFT: 0, RIGHT: 1, UP: 2, DOWN: 3, A: 4, B: 5, RUN: 6 };
+const BTN = { LEFT: 0, RIGHT: 1, UP: 2, DOWN: 3, A: 4, B: 5, RUN: 6,
+              X: 7, Y: 8, L: 9, R: 10, SELECT: 11, START: 12 };
 const KEYMAP = {
   ArrowLeft: BTN.LEFT, KeyA: BTN.LEFT,
   ArrowRight: BTN.RIGHT, KeyD: BTN.RIGHT,
@@ -262,6 +263,8 @@ const KEYMAP = {
   KeyZ: BTN.A, KeyJ: BTN.A,
   KeyX: BTN.B, KeyK: BTN.B,
   Enter: BTN.RUN, Space: BTN.RUN,
+  KeyC: BTN.X, KeyV: BTN.Y, KeyQ: BTN.L, KeyE: BTN.R,
+  Tab: BTN.SELECT, Backspace: BTN.START,
 };
 
 function asciiOf(e) {

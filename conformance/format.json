@@ -38,6 +38,18 @@
    "verdict": "newer"
   },
   {
+   "name": "level 4's host: its own",
+   "format": "moy-4",
+   "level": 4,
+   "verdict": "runs"
+  },
+  {
+   "name": "level 4's host: one above",
+   "format": "moy-5",
+   "level": 4,
+   "verdict": "newer"
+  },
+  {
    "name": "below the host's",
    "format": "moy-1",
    "level": 2,
