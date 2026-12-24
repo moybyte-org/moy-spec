@@ -210,6 +210,42 @@ int main(void)
     }
     lua_close(L);
 
+    puts("menuitem's rows: kept for a host with a pause menu (SPEC.md 9)");
+    moy_canvas_init(&cv, fb, 32, 16);
+    moy_console_init(&con, &cv, NULL, NULL);
+    L = luaL_newstate();
+    moy_lua_open(L, &con);
+    ok("a cart sets, replaces and removes rows",
+       run(L, "GOT = 0\n"
+              "function _init()\n"
+              "  menuitem(1, 'Hard mode', function() GOT = GOT + 1 end)\n"
+              "  menuitem(2, 'Gone', function() end)  menuitem(2)\n"
+              "  menuitem(3, 'No function')  menuitem(4, '', function() end)\n"
+              "  menuitem(5, 7, function() error('five') end)\n"
+              "  menuitem(0, 'Zero', print)  menuitem(6, 'Six', print)  menuitem(1.0, 'Easy mode',\n"
+              "    function() GOT = GOT + 10 menuitem(1) end)\n"
+              "end\n"));
+    {
+        char err[96] = "";
+        int i, none = 0, top = lua_gettop(L);
+        const char *one = moy_lua_menu_label(L, 1), *five = moy_lua_menu_label(L, 5);
+        ok("...the last call of an index is its row, a number a label",
+           one && !strcmp(one, "Easy mode") && five && !strcmp(five, "7"));
+        for (i = 0; i <= 6; i++) none += moy_lua_menu_label(L, i) == NULL;
+        ok("...and the rest are none", none == 5);
+        ok("a chosen row's function runs, and may take its row away",
+           moy_lua_menu(L, 1, err, sizeof err) == 0 && moy_lua_menu_label(L, 1) == NULL);
+        ok("...a row that is gone does nothing", moy_lua_menu(L, 1, err, sizeof err) == 0
+           && moy_lua_menu(L, 9, err, sizeof err) == 0);
+        lua_getglobal(L, "GOT");
+        ok("...called once", lua_tointeger(L, -1) == 10);
+        lua_pop(L, 1);
+        ok("an error in it is the cart's", moy_lua_menu(L, 5, err, sizeof err) != 0
+           && strstr(err, "five") != NULL);
+        ok("the stack is as it was", lua_gettop(L) == top);
+    }
+    lua_close(L);
+
     printf("%s (%d failure%s)\n", fails ? "FAILED" : "all ok", fails,
            fails == 1 ? "" : "s");
     return fails ? 1 : 0;

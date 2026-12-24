@@ -58,7 +58,6 @@
       "animates": true,
       "note": "runs and animates; takes input (its level parser needs 16.16 bit verbs on fractional constants, integral floats printing as integers, and the raw map bytes -- all since 2026-09-02)",
       "reasons": [
-        "its pause-menu entries (menuitem) are not shown; the console owns the menu",
         "stat() reads zero: clock, CPU and audio counters are not measured"
       ],
       "responds": true,
@@ -77,7 +76,6 @@
       "animates": true,
       "note": "runs and animates; takes input",
       "reasons": [
-        "its pause-menu entries (menuitem) are not shown; the console owns the menu",
         "stat() reads zero: clock, CPU and audio counters are not measured",
         "it reads the mouse: the console's pointer drives stat(32)-(34), but there is no wheel and no second or third button"
       ],
@@ -105,7 +103,6 @@
       "animates": true,
       "note": "runs and animates; takes input",
       "reasons": [
-        "its pause-menu entries (menuitem) are not shown; the console owns the menu",
         "stat() reads zero: clock, CPU and audio counters are not measured",
         "it reads the mouse: the console's pointer drives stat(32)-(34), but there is no wheel and no second or third button"
       ],
@@ -117,8 +114,7 @@
       "animates": true,
       "note": "runs and animates; takes input",
       "reasons": [
-        "it shifts numbers by 16 bits, which loses the fixed-point precision PICO-8 has; a hash or a mask may come out wrong",
-        "its pause-menu entries (menuitem) are not shown; the console owns the menu"
+        "it shifts numbers by 16 bits, which loses the fixed-point precision PICO-8 has; a hash or a mask may come out wrong"
       ],
       "responds": true,
       "runs": true,
@@ -137,12 +133,10 @@
     "mossmoss-17": {
       "animates": true,
       "note": "runs and animates; takes input",
-      "reasons": [
-        "its pause-menu entries (menuitem) are not shown; the console owns the menu"
-      ],
+      "reasons": [],
       "responds": true,
       "runs": true,
-      "verdict": "gaps"
+      "verdict": "runs"
     },
     "nimudazus-27": {
       "animates": false,
@@ -197,7 +191,6 @@
       "animates": false,
       "note": "HUNG (no frame in 45s)",
       "reasons": [
-        "its pause-menu entries (menuitem) are not shown; the console owns the menu",
         "stat() reads zero: clock, CPU and audio counters are not measured",
         "it reads the mouse: the console's pointer drives stat(32)-(34), but there is no wheel and no second or third button",
         "serial() has nothing on the other end"

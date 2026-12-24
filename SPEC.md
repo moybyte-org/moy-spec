@@ -9,7 +9,8 @@
 > them (§7.3, format level 2); and `sfx` from a step for a number of steps
 > (§8.2; a compiled cart's `sfx_part` is format level 3); and a pad's other
 > buttons, `x` `y` `l` `r` `select` `start`, with `"buttons"` naming the ones a
-> cart reads (§7.3, format level 4).
+> cart reads (§7.3, format level 4); and `menuitem`, a cart's own rows on the
+> host's pause menu (§9, format level 5).
 > Decisions worth arguing about are collected in §12 with their reasoning.
 
 **moy** is a virtual console: a fixed raster, a fixed palette, a fixed set of
@@ -1271,6 +1272,7 @@ the files it names.
 | `srand(seed)` | seed `rnd`: the same seed replays the same sequence **on the same host** |
 | `flr(x)` | floor to integer |
 | `quit()` | end this cart; the host returns to wherever it was launched from |
+| `menuitem(index, label, fn)` | the cart's own row `index` (1–5) on the host's pause menu; without `label` or `fn`, no such row |
 | `W`, `H` | canvas dimensions — read these, do not assume 320 × 240 |
 
 `quit()` does not replace the host-owned exit (§7.3) — the player can always leave
@@ -1294,11 +1296,26 @@ files (§9.1).
 `config.json` is a flat map of values a person can edit without touching code — the
 cart's own tuning surface, not a system feature.
 
-**`menuitem` is reserved for core.** A later level adds it as a verb: a cart's
-own rows on the host's pause menu, in PICO-8's shape (`menuitem(index, label,
-fn)`). Until that level no host defines a global or an import of that name, and
-no extension (§10) may take it. A cart that defines its own `menuitem`, as a
-converted PICO-8 cart's shim does (PICO8.md), keeps it.
+**`menuitem` puts up to five rows of the cart's own on the host's pause menu**,
+in PICO-8's shape: an options switch, "restart the level", "back to the map".
+
+- `index` orders the rows; any other number is no row and the call does nothing.
+  `label` is a string and `fn` a function. A second call at an index replaces its
+  row, so a cart that shows a setting in its label sets the row again when the
+  setting changes. A call with no `label` (or an empty one) or no `fn` takes the
+  row away.
+- A row the player chooses closes the menu and gives the cart back. The host then
+  calls `fn()`, with no argument, at the top of the next tick, before `_update`;
+  an error in it is the cart's (§4.3). It may set and remove rows, its own
+  included. A row removed since it was chosen calls nothing.
+- The host shows at least a label's first 16 characters, and its own entries keep
+  their places and their names: a cart cannot take the menu, or the exit (§7.3),
+  away from the player.
+- The rows are the run's: a cart starts with none.
+- **A host with no pause menu takes the calls and shows nothing.** So a cart puts
+  nothing there that a player must reach.
+
+It is format level 5 (§13).
 
 ### 9.1 Files — `read`, `write`, `erase` and `list`
 
@@ -1389,9 +1406,12 @@ refuse it before a single frame runs.
 **A vendor field that changes how a cart runs comes with its extension.** A host
 ignores another implementation's manifest key (§3.1), so a cart that needs what
 such a field turns on also lists the vendor's extension, and a host without it
-refuses the cart before it starts. The reference console reserves one this way
-ahead of building it: `moybyte.world`, its 2D event world, configured by
+refuses the cart before it starts. The reference console has one this way:
+`moybyte.world`, its 2D event world, configured by
 `"moybyte": {"world": {...}}` and required by `"extensions": ["moybyte.world"]`.
+Its global names (`on`, `spawn`, `send`, `stage`, `world`) are taken only in a cart
+that requires it, where `moy check` says when the cart has one of its own; every
+other cart may use them as it likes.
 
 A compiled cart reaches an extension's verbs through imports, and there the name
 is the namespace: they come from the import module the extension names, beside
@@ -1674,6 +1694,24 @@ sound would be refused at load, for a feature it does not use. One import name a
 types — an import is bound by its name and checked against one type (WAMR stops at
 the first row of that name), so a host would have to patch its engine to keep both.
 
+### 12.13 — `menuitem`: a cart's rows on the menu the host owns.
+
+*Decided 2026-12-20.* The host owns the pause menu and the exit, and a cart still
+has things that belong there: a setting, "restart the level". PICO-8's verb is that
+seam, and carts brought over from it already make the calls. It is core and not an
+extension because its absence degrades truthfully (§10): a host with no pause menu
+has nowhere to show a row, and the cart plays on.
+
+The function runs at the top of a tick, not from inside the menu, so a row's effect
+is a tick's like any other: a replay or two consoles in step apply it where the
+other did.
+
+**Ruled out:** PICO-8's callback answering `true` to keep the menu open, and its
+left and right on a row — the menu is the host's, and a row in it is a choice, not a
+control; a cart with sliders draws its own settings screen. An import for a compiled
+cart (§16.3): it would need a second export and a second name for the same choice,
+for a verb a compiled cart's own menu screen replaces.
+
 ---
 
 ## 13. Versioning
@@ -1683,8 +1721,8 @@ format. After 1.0, additive changes bump the minor version.
 
 A cart declares the minimum console it needs in `format` (§3.1): `"moy-"` and a
 **level**, a decimal integer from 1 with no sign and no leading zero. A cart's level
-is the lowest that has everything it uses. This document describes level 4: a cart
-that lists `"buttons"` or reads one of the buttons after `run` (`x` to `start`, §7.3)
+is the lowest that has everything it uses. This document describes level 5: a cart
+that calls `menuitem` (§9) is `"moy-5"`; one that lists `"buttons"` or reads one of the buttons after `run` (`x` to `start`, §7.3)
 is `"moy-4"`; a compiled cart importing `sfx_part` (§8.2, §16.3) is `"moy-3"`; a cart that declares
 `needs`, calls `touch(i)` with an `i` above 0, or is a compiled cart importing `touch`
 (§7.3, §16.3) is `"moy-2"`; and every other cart is `"moy-1"`. A
@@ -1844,7 +1882,8 @@ binding needs them: `blit` and `blit565` (the framebuffer, §16.5), `target`
 (drawing into a layer, §16.4), `snd` (the sample stream, §16.9), `par` (the
 cart's own work across the cores, §16.10) and `sfx_part`, Lua's `sfx(n, chan,
 offset, length)` (§8.2) beside the `sfx(n, chan)` every module built before level 3
-imports, which is `sfx_part(n, chan, 0, 0)`. §9.1's file verbs are imports in this
+imports, which is `sfx_part(n, chan, 0, 0)`. One verb has no import: `menuitem`
+(§9) takes a function, which no wasm call carries. §9.1's file verbs are imports in this
 binding's form: `read` (§16.6), and `write`, `erase` and `list` (§16.12).
 `wasm-imports.json` lists every one; a verb the spec gains is a row there before it
 is anything else.

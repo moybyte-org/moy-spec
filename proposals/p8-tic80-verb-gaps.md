@@ -112,7 +112,6 @@ graduates with the tier's usual evidence.
   spec verb: new carts get the verb table.
 - **`flip()`** — §5's tick model owns cadence; a busy-loop cart is a ported
   cart, and the shim's frame-quantized pacing is the answer.
-- **`menuitem`** — the console owns its menus (and its exit gesture).
 - **`stat()`** — a grab-bag by design; moy answers each real question with a
   real verb (`time`, `players`, `touch`), and the perf HUD belongs to hosts.
 - **`vbank`/`sync`** — the reference console's layer verbs cover the use;
