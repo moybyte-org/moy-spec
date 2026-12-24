@@ -46,7 +46,7 @@ sees none of its names.
   of 30 or 60 only.
 - **Four bare names**, `on`, `spawn`, `send` and `stage`, and one table, `world`:
   `kind`, `each`, `count`, `nearest`, `within`, `cast`, `solid`, `top`, `on_floor`,
-  `turn`, `forward`, `face`, `later`, `again`, `pause`, `step`, `reset`. The scene
+  `turn`, `forward`, `face`, `later`, `every`, `pause`, `step`, `reset`. The scene
   verbs a console may have beside it (`touching`, `move_actor`, `remove_actor`,
   `load_scene`, `draw_scene`) are not core today; a standard world needs them, or
   puts them under `world` too.
