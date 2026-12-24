@@ -50,7 +50,7 @@ sees none of its names.
   verbs a console may have beside it (`touching`, `move_actor`, `remove_actor`,
   `load_scene`, `draw_scene`) are not core today; a standard world needs them, or
   puts them under `world` too.
-- **An actor** has `x y vx vy tile flip hidden turn player size rot say`, and
+- **An actor** has `x y vx vy tile flip hidden turn player size rot say gravity`, and
   `tag cx cy live solid` only read. A kind's other names are the cart's own fields.
 - **Nine events**: `start`, `timer`, `land`, `bump`, `leave`, `touch`, `untouch`,
   `press`, `receive`.
