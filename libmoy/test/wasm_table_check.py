@@ -9,7 +9,8 @@ claim is prose:
 
   * its names are exactly the globals libmoy's Lua binding installs (parsed
     from src/moy_lua.c: the VERBS table and open_host_verbs, as the reference
-    console's own deny-list test does) plus the binding's own;
+    console's own deny-list test does) but the verb no import can carry, plus
+    the binding's own;
   * src/moy_wasm.c's NativeSymbol array names the same rows, in the same
     order, at the same WAMR signature strings;
   * each row's WAMR string says what its wasm type says, and each row's SPEC
@@ -36,6 +37,9 @@ ROOT = os.path.dirname(LIBMOY)
 # own work across the cores, and sfx's four-argument form, kept apart from
 # sfx(n, chan) so a module built before it still loads.
 WASM_ONLY = {"blit", "blit565", "target", "snd", "par", "sfx_part"}
+# The verb with no import: its last argument is a function, which no wasm call
+# carries (SPEC.md 16.3).
+LUA_ONLY = {"menuitem"}
 
 # WAMR signature letter -> wasm value type. '*' and '~' are an i32 pointer and
 # the i32 length WAMR bounds-checks it by.
@@ -154,16 +158,16 @@ def main():
         fail("the table names a row twice")
 
     installed = lua_installed(lua)
-    if set(names) - WASM_ONLY != installed:
+    if set(names) - WASM_ONLY != installed - LUA_ONLY:
         fail("the table and the Lua binding disagree: only in the table %s, "
              "only in moy_lua.c %s"
              % (sorted(set(names) - WASM_ONLY - installed),
-                sorted(installed - set(names))))
+                sorted(installed - LUA_ONLY - set(names))))
     if not WASM_ONLY <= set(names):
         fail("the table lacks %s" % sorted(WASM_ONLY - set(names)))
     else:
-        print("  ok   the table is moy_lua.c's %d verbs and %s"
-              % (len(installed), ", ".join(sorted(WASM_ONLY))))
+        print("  ok   the table is moy_lua.c's %d verbs but %s, and %s"
+              % (len(installed), ", ".join(sorted(LUA_ONLY)), ", ".join(sorted(WASM_ONLY))))
 
     natives = c_natives(wasm_c)
     for name, fn, _ in natives:

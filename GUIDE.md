@@ -538,6 +538,19 @@ cannot be played without them — two players on one screen, a finger each —
 says so with `"needs": {"touch": 2}` and `"format": "moy-2"`, and a console
 with fewer touches refuses it up front rather than leave player two dead.
 
+**Rows of your own on the pause menu.** `menuitem(index, label, fn)` puts up to
+five on it, and calls `fn` once the player chose one and the game is back:
+
+```lua
+function _init()
+  menuitem(1, "restart level", restart)
+  menuitem(2, "back to the map", function() scene = "map" end)
+end
+```
+
+A console with no pause menu shows nothing, so nothing a player must reach goes
+there. It takes `"format": "moy-5"` (§9).
+
 **The host owns exit.** Do not draw a QUIT button because you think the player
 needs one; they can always leave. `quit()` is for ending your *own* cart — a
 menu's exit row, a game-over screen — and it is mandatory only if you hold

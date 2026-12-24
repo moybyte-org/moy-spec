@@ -381,6 +381,34 @@ class Files:
                       key=lambda p: p.encode("utf-8", "surrogateescape"))
 
 
+class Menu:
+    """menuitem's rows (SPEC.md 9). A host with a pause menu shows `rows()` as
+    it opens and calls `choose(index)` at the top of the tick after the player
+    chose one, before the cart's _update; one without uses neither."""
+
+    ROWS = 5
+
+    def __init__(self):
+        self._rows = {}
+
+    def item(self, index, label=None, fn=None):
+        if index not in range(1, self.ROWS + 1):
+            return
+        label = str(label) if isinstance(label, (str, int, float)) else ""
+        if label and fn is not None:
+            self._rows[int(index)] = (label, fn)
+        else:
+            self._rows.pop(int(index), None)
+
+    def rows(self):
+        return [(i, self._rows[i][0]) for i in sorted(self._rows)]
+
+    def choose(self, index):
+        row = self._rows.get(index)
+        if row is not None:
+            row[1]()
+
+
 class Display:
     """What `background` and `view` declare -- presentation state a host reads
     back (SPEC.md 6).
@@ -411,7 +439,8 @@ class Display:
 
 
 def make_api(canvas, cart=None, input=None, audio=None, pmem=None,
-             clock=None, rng=None, display=None, extensions=(), files=None):
+             clock=None, rng=None, display=None, extensions=(), files=None,
+             menu=None):
     """The cart's entire global namespace.
 
     `canvas` is where drawing lands, `cart` supplies the sheet/tilemap/config,
@@ -419,7 +448,8 @@ def make_api(canvas, cart=None, input=None, audio=None, pmem=None,
     says silence is a valid rendering and a cart MUST NOT depend on audio).
     `clock` returns milliseconds since the cart started, `display` collects
     what `background` and `view` declare, `files` holds the cart's files
-    (SPEC.md 9.1; None reads nothing and keeps nothing).
+    (SPEC.md 9.1; None reads nothing and keeps nothing), `menu` its rows on the
+    host's pause menu (a Menu; None shows none).
 
     `extensions` names the extensions this host grants. SPEC.md 10 defines no
     STANDARD ones -- the two that lived there are core now -- so this is for a
@@ -641,6 +671,7 @@ def make_api(canvas, cart=None, input=None, audio=None, pmem=None,
         "srand": srand,
         "flr": flr,
         "quit": quit_,
+        "menuitem": (menu if menu is not None else Menu()).item,
         "W": canvas.w,
         "H": canvas.h,
         # SPEC.md 6: the host-dependent core verbs. Neither can mislead a

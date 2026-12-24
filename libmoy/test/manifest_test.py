@@ -263,7 +263,7 @@ def buttons():
         man = dict({"title": "T"}, **man)
         out = []
         mcheck.check_manifest(man, out)
-        mcheck.check_level(man, mcheck.level_used(man, 4 if mcheck._pad_buttons(code) else 1), out)
+        mcheck.check_level(man, mcheck.level_used(man, mcheck.code_level(code)), out)
         return sorted(c for _, c, _ in out if c in ("manifest.buttons", "manifest.format"))
     expect("buttons at moy-4", found({"format": "moy-4", "buttons": ["start"]}, ""), [])
     expect("buttons below moy-4", found({"format": "moy-3", "buttons": ["start"]}, ""),
@@ -272,6 +272,11 @@ def buttons():
            ["manifest.buttons"])
     expect("btn(\"start\") below moy-4",
            found({"format": "moy-1"}, 'if btn("start") then end'), ["manifest.format"])
+    expect("menuitem below moy-5",
+           found({"format": "moy-4"}, "menuitem(1, 'x', f)"), ["manifest.format"])
+    expect("menuitem at moy-5", found({"format": "moy-5"}, "menuitem(1, 'x', f)"), [])
+    expect("a cart's own menuitem",
+           found({"format": "moy-1"}, "function menuitem(i, l, f) end menuitem(1)"), [])
     expect("btn(\"run\") at moy-1", found({"format": "moy-1"}, 'if btn("run") then end'), [])
 
 

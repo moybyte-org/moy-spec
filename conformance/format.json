@@ -50,6 +50,18 @@
    "verdict": "newer"
   },
   {
+   "name": "level 5's host: its own",
+   "format": "moy-5",
+   "level": 5,
+   "verdict": "runs"
+  },
+  {
+   "name": "level 5's host: one above",
+   "format": "moy-6",
+   "level": 5,
+   "verdict": "newer"
+  },
+  {
    "name": "below the host's",
    "format": "moy-1",
    "level": 2,

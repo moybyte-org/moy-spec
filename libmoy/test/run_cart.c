@@ -2,6 +2,7 @@
  *
  *   run_cart <cart-dir> <out.bin> [--frames N] [--hold BTN@FROM-TO,...]
  *                                 [--touch SLOT:X:Y@FROM-TO,...]
+ *                                 [--menu ROW@FRAME,...]
  *                                 [--dt SECONDS] [--files DIR]
  *   MOY_PROFILE=1 run_cart ...   -- also print a Lua line profile at exit
  *
@@ -274,6 +275,23 @@ static int parse_holds(char *spec)
     }
     return 1;
 }
+/* `--menu 1@5,3@9`: menuitem's row 1 chosen for frame 5 and row 3 for frame 9,
+ * as a host with a pause menu does it (SPEC.md 9), each named with its label. */
+static int menu_at(lua_State *L, const char *spec, int now, char *err, size_t errlen)
+{
+    int row, at, n;
+    while (spec && sscanf(spec, "%d@%d%n", &row, &at, &n) == 2) {
+        if (at == now) {
+            const char *label = moy_lua_menu_label(L, row);
+            fprintf(stderr, "menu %d: %s\n", row, label ? label : "no row");
+            if (moy_lua_menu(L, row, err, errlen)) return 1;
+        }
+        spec += n;
+        if (*spec == ',') spec++;
+    }
+    return 0;
+}
+
 /* `--touch 2:40:30@5-9` holds a contact in touch() slot 2 at (40, 30) over a
  * frame range, tapped on its first frame. The slot is the script's: which
  * slot a host gives a contact is the host's model (SPEC.md 7.3), and what is
@@ -473,6 +491,7 @@ int main(int argc, char **argv)
     char *manifest, *source, writable[1024];
     const char *cart = NULL, *out = NULL, *files_dir = NULL;
     moy_files *files;
+    const char *menu = NULL;
     int i, frames = 2, cw, ch, nsrc, profiling, keep;
     float dt = 1.0f / 30.0f;
 
@@ -487,6 +506,7 @@ int main(int argc, char **argv)
                 return 2;
             }
         }
+        else if (!strcmp(argv[i], "--menu") && i + 1 < argc) menu = argv[++i];
         else if (!strcmp(argv[i], "--touch") && i + 1 < argc) {
             if (!parse_contacts(argv[++i])) {
                 fprintf(stderr, "run_cart: bad --touch (want \"2:40:30@5-9\")\n");
@@ -592,7 +612,8 @@ int main(int argc, char **argv)
         cur_frame = i;                  /* what --hold is measured against */
         /* Draw state is per-frame and must not leak (SPEC.md 6). */
         moy_reset_state(&canvas);
-        if (moy_lua_update(L, dt, err, sizeof err)) {
+        if (menu_at(L, menu, i, err, sizeof err)
+                || moy_lua_update(L, dt, err, sizeof err)) {
             fprintf(stderr, "run_cart: _update: %s\n", err);
             return 1;
         }

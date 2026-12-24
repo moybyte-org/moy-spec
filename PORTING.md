@@ -197,6 +197,11 @@ ending itself, which you honour by returning to wherever it was launched from.
 A Lua error also ends the cart, and you must report it with the script line
 number rather than swallowing it (§4.3).
 
+If you have a pause menu, a cart's `menuitem` rows go on it (§9). libmoy keeps
+them: read each label with `moy_lua_menu_label` as the menu opens, and hand the
+one the player chose to `moy_lua_menu` at the top of the next tick, before
+`moy_lua_update`. With no pause menu there is nothing to do.
+
 ### 6. Persistence
 
 256 signed 32-bit slots, per cart (§9). You may defer writes; you must land

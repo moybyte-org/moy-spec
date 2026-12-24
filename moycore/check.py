@@ -147,14 +147,16 @@ def _touch_slots(code):
 
 # What raises a cart to each level above 1 (SPEC.md 13), as a finding says it.
 LEVEL_USES = {2: "needs, or touch slots above 0", 3: "a compiled cart's sfx_part",
-              4: "buttons, or a button after run (x y l r select start)"}
+              4: "buttons, or a button after run (x y l r select start)",
+              5: "menuitem"}
 
 
 def level_used(manifest, code_level):
     """The lowest format level that has everything the cart uses (SPEC.md
     13): `code_level`, what its code reaches -- 2 when it reads touch slots
     above 0 or a compiled cart imports `touch`, 3 when a compiled cart
-    imports `sfx_part` -- at least 2 for `needs` and 4 for `buttons`."""
+    imports `sfx_part`, 5 for `menuitem` -- at least 2 for `needs` and 4 for
+    `buttons`."""
     return max(code_level, 2 if manifest.get("needs") is not None else 1,
                4 if manifest.get("buttons") is not None else 1)
 
@@ -164,6 +166,19 @@ def _pad_buttons(code):
     btn("start") does (SPEC.md 7.3)?"""
     from .cart import PAD_BUTTONS
     return any(q + b + q in code for b in PAD_BUTTONS for q in ('"', "'"))
+
+
+def _uses_menuitem(code):
+    """Does `code` call the console's menuitem (SPEC.md 9)? A cart that defines
+    a function of that name, as a converted PICO-8 cart's shim does, calls its
+    own."""
+    return "function menuitem" not in code and _calls(code, "menuitem")
+
+
+def code_level(code):
+    """The level a Lua cart's code reaches (SPEC.md 13)."""
+    return (5 if _uses_menuitem(code) else 4 if _pad_buttons(code)
+            else 2 if _touch_slots(code) else 1)
 
 
 def wasm_level(names):
@@ -379,7 +394,7 @@ def check_source(source, manifest, findings):
     kinds = manifest.get("input")
     needs = manifest.get("needs")
     slots = _touch_slots(code)
-    check_level(manifest, 4 if _pad_buttons(code) else 2 if slots else 1, findings)
+    check_level(manifest, code_level(code), findings)
     if slots and not needs:
         findings.append(("warn", "needs",
                          "reads touch slots above 0 but declares no \"needs\": a host "
