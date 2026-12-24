@@ -1406,9 +1406,12 @@ refuse it before a single frame runs.
 **A vendor field that changes how a cart runs comes with its extension.** A host
 ignores another implementation's manifest key (§3.1), so a cart that needs what
 such a field turns on also lists the vendor's extension, and a host without it
-refuses the cart before it starts. The reference console reserves one this way
-ahead of building it: `moybyte.world`, its 2D event world, configured by
+refuses the cart before it starts. The reference console has one this way:
+`moybyte.world`, its 2D event world, configured by
 `"moybyte": {"world": {...}}` and required by `"extensions": ["moybyte.world"]`.
+Its global names (`on`, `spawn`, `send`, `stage`, `world`) are taken only in a cart
+that requires it, where `moy check` says when the cart has one of its own; every
+other cart may use them as it likes.
 
 A compiled cart reaches an extension's verbs through imports, and there the name
 is the namespace: they come from the import module the extension names, beside

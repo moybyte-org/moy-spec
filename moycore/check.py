@@ -18,6 +18,7 @@ Findings are (level, code, message):
 """
 
 import json
+import re
 
 from . import budget
 from . import cover as _cover
@@ -49,6 +50,10 @@ FORBIDDEN_GLOBALS = (
 # a capability whose absence a cart cannot be shielded from, so this tuple is
 # where a future standard extension lands, and the only place check() learns it.
 STANDARD_EXTENSIONS = ()
+
+# The global names an extension gives a cart, for the vendor ones this file
+# knows (SPEC.md 10): taken only in a cart that requires the extension.
+EXTENSION_NAMES = {"moybyte.world": ("on", "spawn", "send", "stage", "world")}
 
 TOUCH_VERBS = ("touch",)
 KEYBOARD_VERBS = ("key", "keyp", "textmode")
@@ -120,6 +125,21 @@ def _calls(code, name):
                 and not (after.isalnum() or after == "_") and opens:
             return True
         i += ln
+
+
+def _takes(code, name):
+    """Does `code` (strip_lua's) make the global `name` its own: a function of
+    that name, or an assignment to it at a statement's start? A field, a
+    table's key and a name the cart has as a local somewhere are not that."""
+    if re.search(r"\blocal\s+(?:function\s+)?(?:\w+\s*,\s*)*%s\b" % name, code):
+        return False
+    if re.search(r"\bfunction\s+%s\s*\(" % name, code):
+        return True
+    for m in re.finditer(r"(?:^|;|\b(?:then|do|else)\b)\s*%s\s*=(?!=)" % name, code, re.M):
+        before = code[:m.end()]
+        if before.count("{") == before.count("}"):
+            return True
+    return False
 
 
 def _touch_slots(code):
@@ -374,6 +394,12 @@ def check_source(source, manifest, findings):
                              '"%s" is a vendor extension, so this cart is '
                              "non-portable by construction -- only that console "
                              "runs it (SPEC.md 10)" % ext))
+            for name in EXTENSION_NAMES.get(ext, ()):
+                if _takes(code, name):
+                    findings.append(("warn", "extensions",
+                                     "the cart makes a global `%s` of its own over the one "
+                                     '"%s" gives it; give yours another name'
+                                     % (name, ext)))
         else:
             findings.append(("error", "extensions",
                              '"%s" is not a standard extension -- SPEC.md 10 '
