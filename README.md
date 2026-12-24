@@ -151,7 +151,7 @@ hardware a cart cannot paper over — a radio, say. SPEC.md §10 has the test.
 | [examples/](examples/) | `brick_siege.moy`, a complete game in core only, written to be read; `verbs.moy`, one screen per verb group |
 | [moybyte](https://github.com/moybyte-org/moybyte) | the reference implementation: a console OS on ESP32-S3 and ESP32-P4 boards, in a PC simulator and in the browser |
 | [PURR OS](https://github.com/PastorCatto/PURR-OS-ESP32) | an ESP32 operating system that runs carts on a hand-written console — its own raster, cart loader and Lua binding, no libmoy. The first host outside this repository, and the only one that shares no code with it |
-| [proposals/](proposals/) | single-file carts (`moy pack`) and sideload (`moy push`), implemented here and required of no host; and the records behind decisions that landed in SPEC.md — the compiled-cart binding with its open items, PICO-8's memory map, the PICO-8 verb gaps |
+| [proposals/](proposals/) | single-file carts (`moy pack`) and sideload (`moy push`), implemented here and required of no host; a draft of a 2D event world as an optional extension; and the records behind decisions that landed in SPEC.md — the compiled-cart binding with its open items, PICO-8's memory map, the PICO-8 verb gaps |
 | [THIRD_PARTY.md](THIRD_PARTY.md) | attribution that travels with the normative data files |
 
 The known gap is audio authoring: the sheet and the map round-trip through PNG
