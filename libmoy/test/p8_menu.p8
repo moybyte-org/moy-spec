@@ -16,6 +16,11 @@ function _init()
  menuitem(2)
  menuitem(3,"rows",function() got+=10 end)
  menuitem(3,"rows again")
+ -- a music row's label asks stat(57), a boolean
+ music(0)
+ if (stat(57)==true) got+=1
+ music(-1)
+ if (stat(57)) got+=100
 end
 function _update()
 end
