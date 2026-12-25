@@ -123,6 +123,7 @@ make lua            # build/run_cart -- runs a .moy cart through libmoy + Lua
 make conform-lua    # the suite again, but through REAL carts rather than traces
 make play           # build/moy-play -- a desktop console (SDL2), compiled carts too
 make audio-test     # SPEC.md 8's semantics, asserted numerically
+make layer-test     # a layer a cart ends at the wrong moment, under the address sanitizer
 make lowres         # a declared 160x120 canvas really is 19,200 bytes
 make test           # all of the above that does not need SDL2
 ```
