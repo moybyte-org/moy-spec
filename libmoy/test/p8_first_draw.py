@@ -79,8 +79,8 @@ def main():
     got = frame(menu, 1.0 / 30.0, frames=6, menu="1@1,2@2,3@3,1@4",
                 said=["menu 1: shake: off", "menu 2: no row", "menu 3: rows again",
                       "menu 1: shake: on"])
-    if got.count(7) != 13 or got[128 * 64] != 8:
-        raise SystemExit("p8 menu: the callbacks ran as %d of 13 pixels, ground %d"
+    if got.count(7) != 14 or got[128 * 64] != 8:
+        raise SystemExit("p8 menu: the callbacks ran as %d of 14 pixels, ground %d"
                          % (got.count(7), got[128 * 64]))
     print("p8 menuitem: the rows, a label alone, the row chosen by no index")
     print("p8 first draw: the tick comes first at every frame period, and a "

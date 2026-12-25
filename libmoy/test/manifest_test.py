@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """What a list says about a cart (SPEC.md 3.7): description, genre and tags;
-and whether a host runs it at all (SPEC.md 13): its format level.
+and whether a host runs it at all (SPEC.md 13): its format level; and whose
+the names an extension gives are (SPEC.md 10).
 
   * moycore.Cart reaches the verdict each case in conformance/format.json
     gives: a cart at or below the host's level runs, one above is refused as
@@ -280,9 +281,29 @@ def buttons():
     expect("btn(\"run\") at moy-1", found({"format": "moy-1"}, 'if btn("run") then end'), [])
 
 
+def extension_names():
+    """An extension's own names (SPEC.md 10): `moy check` warns where a cart
+    that requires it takes one for itself, and nowhere else."""
+    def found(code, ext="moybyte.world"):
+        man = {"title": "T", "extensions": [ext]} if ext else {"title": "T"}
+        out = []
+        mcheck.check_source(code, man, out)
+        return [m.split("`")[1] for v, c, m in out if (v, c) == ("warn", "extensions")]
+    taken = "function on(a) end\nstage = 3\nif x then send = 1 end\n"
+    expect("a world cart's own names", found(taken), ["on", "send", "stage"])
+    expect("the same with no extension", found(taken, None), [])
+    expect("the same under another vendor's", found(taken, "other.world"), [])
+    fine = ('on("star", "touch", "basket", function(a) end)\n'
+            "stage.score = 0\nlocal send = 1\nsend = 2\n"
+            "t = {\n  on = true,\n  world = 1 }\nif stage == 3 then t.spawn = 1 end\n"
+            "function t.on() end\n-- world = 1\ns = 'spawn = 1'\n")
+    expect("names used, not taken", found(fine), [])
+
+
 def main():
     documents()
     buttons()
+    extension_names()
     reading()
     formats()
     player_formats()
