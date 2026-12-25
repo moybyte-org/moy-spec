@@ -1923,7 +1923,8 @@ close the gap, and every row's notes apply them.
   `fset`, the code of `key` and `keyp`, the index of `pal` and `palt`,
   `sound_stop`'s channel). Where no value is free, a last argument selects the
   form (`pmem`'s `write`). A no-argument reset whose effect is an ordinary call is
-  that call: `camera()` is `camera(0, 0)`, `clip()` is `clip(0, 0, W, H)`,
+  that call: `camera()` is `camera(0, 0)`, `clip()` is `clip(0, 0, w, h)` with the
+  size of what is drawn on (`W` and `H`, or the target layer's own),
   `fillp()` is `fillp(0, -1)`.
 - **Several results** are written as consecutive `i32` at an out pointer passed as
   the last argument, which may be 0 to discard them (`camera`'s previous offset,
