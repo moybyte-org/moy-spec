@@ -35,8 +35,11 @@ ROOT = os.path.dirname(LIBMOY)
 # The imports this binding has and the Lua binding does not: the framebuffer,
 # the receiver a Lua layer method has for free, the sample stream, the cart's
 # own work across the cores, and sfx's four-argument form, kept apart from
-# sfx(n, chan) so a module built before it still loads.
-WASM_ONLY = {"blit", "blit565", "target", "snd", "par", "sfx_part"}
+# sfx(n, chan) so a module built before it still loads, as `list` is beside
+# list_files.
+WASM_ONLY = {"blit", "blit565", "target", "snd", "par", "sfx_part", "list"}
+# A row kept under the name it had, and the function that answers it.
+OLD_NAMES = {"list": "list_files"}
 # The verb with no import: its last argument is a function, which no wasm call
 # carries (SPEC.md 16.3).
 LUA_ONLY = {"menuitem"}
@@ -171,7 +174,7 @@ def main():
 
     natives = c_natives(wasm_c)
     for name, fn, _ in natives:
-        if fn != name:
+        if fn != OLD_NAMES.get(name, name):
             fail("NATIVES binds %s to w_%s" % (name, fn))
     if [n for n, _, _ in natives] != names:
         fail("moy_wasm.c's NATIVES are not the table's rows in its order")

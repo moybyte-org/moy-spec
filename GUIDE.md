@@ -517,7 +517,7 @@ Logical buttons, mapped by each host onto whatever hardware it has (§7.3):
 `left` `right` `up` `down` `a` `b` always exist, `run` may not.
 
 ```lua
-btn(name, player)     -- held
+btn(name, player)     -- held; with no player, on any controller
 btnp(name, player)    -- pressed this frame, once per press
 players()             -- how many controllers; always at least 1
 ```
@@ -525,7 +525,7 @@ players()             -- how many controllers; always at least 1
 Local multiplayer is core and needs no declaration: ask `players() >= 2` at
 runtime and offer versus mode or don't. That is why a two-player cart is not
 refused at load time by every single-controller console. Player 0 is always the
-console's own controls, so single-player carts never pass the argument.
+console's own controls. A single-player cart passes no player and hears them all.
 
 `touch()`, `key()`/`keyp()` and `textmode()` exist where the hardware does.
 List what you read in the manifest's `"input"` so a host can draw soft controls
@@ -603,7 +603,7 @@ if write("saves/slot1", string.pack("<i4i4", level, coins)) ~= 0 then
 end
 local s = read("saves/slot1")             -- "" before the first save
 if #s > 0 then level, coins = string.unpack("<i4i4", s) end
-for i, path in ipairs(list("saves/")) do print(path, 4, 8 * i) end
+for i, path in ipairs(list_files("saves/")) do print(path, 4, 8 * i) end
 erase("saves/slot1")
 ```
 

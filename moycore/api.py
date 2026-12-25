@@ -196,17 +196,18 @@ class Input:
     def players(self):
         return len(self._held)
 
-    def btn(self, name, player=0):
-        player = int(player or 0)
-        if not (0 <= player < len(self._held)):
-            return False
-        return name in self._held[player]
+    def btn(self, name, player=None):
+        return self._on(self._held, name, player)
 
-    def btnp(self, name, player=0):
-        player = int(player or 0)
-        if not (0 <= player < len(self._pressed)):
-            return False
-        return name in self._pressed[player]
+    def btnp(self, name, player=None):
+        return self._on(self._pressed, name, player)
+
+    @staticmethod
+    def _on(pads, name, player):
+        """`name` on `player`'s controller, or with none on any (SPEC.md 7.3)."""
+        if player is None:
+            return any(name in p for p in pads)
+        return 0 <= int(player) < len(pads) and name in pads[int(player)]
 
     def touch(self, i=0):
         """touch(0), touch(): the pointer's (x, y, tapped, held), or None when
@@ -305,7 +306,7 @@ class Pmem:
             self._on_write(i, v)
 
 
-# SPEC.md 9.1, 16.12: the longest name `read` and `list` take, the longest
+# SPEC.md 9.1, 16.12: the longest name `read` and `list_files` take, the longest
 # writable path, and the most one `write` keeps.
 FILE_NAME_MAX = 255
 FILE_PATH_MAX = 64
@@ -374,7 +375,7 @@ class Files:
         del self.store[path]
         return 0
 
-    def list(self, prefix=""):
+    def list_files(self, prefix=""):
         prefix = self._name(prefix)
         paths = set(self.shipped) | set(self.store or ())
         return sorted((p for p in paths if p.startswith(prefix)),
@@ -666,7 +667,7 @@ def make_api(canvas, cart=None, input=None, audio=None, pmem=None,
         "read": fs.read,
         "write": fs.write,
         "erase": fs.erase,
-        "list": fs.list,
+        "list_files": fs.list_files,
         "rnd": rnd,
         "srand": srand,
         "flr": flr,

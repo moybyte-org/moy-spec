@@ -275,6 +275,9 @@ def buttons():
            found({"format": "moy-1"}, 'if btn("start") then end'), ["manifest.format"])
     expect("menuitem below moy-5",
            found({"format": "moy-4"}, "menuitem(1, 'x', f)"), ["manifest.format"])
+    expect("list_files below moy-6",
+           found({"format": "moy-5"}, "list_files()"), ["manifest.format"])
+    expect("list_files at moy-6", found({"format": "moy-6"}, "list_files()"), [])
     expect("menuitem at moy-5", found({"format": "moy-5"}, "menuitem(1, 'x', f)"), [])
     expect("a cart's own menuitem",
            found({"format": "moy-1"}, "function menuitem(i, l, f) end menuitem(1)"), [])

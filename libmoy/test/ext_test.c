@@ -95,6 +95,15 @@ static int run(lua_State *L, const char *src)
     return 1;
 }
 
+/* Two pads: player 0 holds left, player 1 right. */
+static int pad_btn(void *u, moy_button b, int player)
+{
+    (void)u;
+    return (player == 0 && b == MOY_BTN_LEFT) || (player == 1 && b == MOY_BTN_RIGHT);
+}
+
+static int pad_players(void *u) { (void)u; return 2; }
+
 int main(void)
 {
     static moy_pixel fb[32 * 16];
@@ -244,6 +253,23 @@ int main(void)
            && strstr(err, "five") != NULL);
         ok("the stack is as it was", lua_gettop(L) == top);
     }
+    lua_close(L);
+
+    puts("btn and btnp: a controller, or any of them (SPEC.md 7.3)");
+    moy_canvas_init(&cv, fb, 32, 16);
+    moy_console_init(&con, &cv, NULL, NULL);
+    con.host.btn = pad_btn;
+    con.host.btnp = pad_btn;
+    L = luaL_newstate();
+    moy_lua_open(L, &con);
+    ok("alone, no player is player 0",
+       run(L, "assert(btn('left') and btn('left', 0) and not btn('right'))\n"));
+    con.host.players = pad_players;
+    ok("with two, no player is either, and a number is that one's",
+       run(L, "for _, f in ipairs({btn, btnp}) do\n"
+              "  assert(f('left') and f('right') and not f('up') and not f('nope'))\n"
+              "  assert(f('left', 0) and not f('left', 1) and f('right', 1) and not f('right', 0))\n"
+              "end\n"));
     lua_close(L);
 
     printf("%s (%d failure%s)\n", fails ? "FAILED" : "all ok", fails,

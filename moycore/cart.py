@@ -27,7 +27,7 @@ import json
 from . import palette as _palette
 from .sheet import SpriteSheet, TileMap, SheetError
 
-LEVEL = 5                    # the format level this console implements (SPEC.md 13)
+LEVEL = 6                    # the format level this console implements (SPEC.md 13)
 FORMAT = "moy-%d" % LEVEL
 DEFAULT_MAIN = "main.lua"
 DEFAULT_FPS = 30

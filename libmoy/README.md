@@ -181,7 +181,7 @@ as C: a
 `NativeSymbol` array of the verbs, bound to a `moy_console` the way
 `moy_lua_open` binds a `lua_State`, with the palette `blit`, `blit565`, `target`
 for layers, `read` routed to a callback the host supplies, `write`, `erase` and
-`list` held to the cart's `writable` paths and routed to the host's store, and
+`list_files` held to the cart's `writable` paths and routed to the host's store, and
 `par`, which
 runs the cart's own items on the lanes a host offers (threads it runs on its
 other cores, which the binding fills with sibling instances of the cart over
