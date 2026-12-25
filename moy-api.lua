@@ -263,13 +263,13 @@ function fillp(p, c) end
 ---plus "run" "x" "y" "l" "r" "select" "start" on hosts that have them, false
 ---elsewhere; a cart reading those lists them in "buttons" (SPEC.md 7.3).
 ---@param name string
----@param player? integer extra controller slot (default 0 = the console)
+---@param player? integer controller slot, 0 the console's own (default: any of them)
 ---@return boolean
 function btn(name, player) end
 
 ---Was the button PRESSED this frame (the up->down edge)?
 ---@param name string
----@param player? integer
+---@param player? integer as btn's
 ---@return boolean
 function btnp(name, player) end
 

@@ -927,8 +927,8 @@ where it draws soft controls at all (§7.3's input groups).
 
 | verb | returns |
 |---|---|
-| `btn(name, player)` | true while held; `player` defaults to 0 |
-| `btnp(name, player)` | true on the tick it was pressed (released → held edge) |
+| `btn(name, player)` | true while held on controller `player`; with no `player`, on any controller |
+| `btnp(name, player)` | true on the tick it was pressed (released → held edge), read as `btn` is |
 | `players()` | how many controllers are connected. **Always ≥ 1** |
 
 `btnp` fires **once per physical press, with no autorepeat** (§12.2). A cart wanting
@@ -937,8 +937,9 @@ between two ticks is held until the next tick takes it, and a second tick run in
 the same host frame does not see it again — one press is one edge at any pair of
 host and cart rates, and the edge stays visible through that tick's `_draw()`.
 
-**Player 0 is always this console's own controls**, so a single-player cart never
-passes the argument and never notices this exists. Higher indices read additional
+**With no `player`, any controller answers**, so a single-player cart never passes
+the argument, plays from whichever pad is picked up, and never notices this
+exists. **Player 0 is always this console's own controls**; higher indices read additional
 controllers; on a console with one, `players()` returns 1 and `btn(name, p)` for
 `p > 0` is always false.
 

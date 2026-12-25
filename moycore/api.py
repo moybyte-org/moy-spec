@@ -196,17 +196,18 @@ class Input:
     def players(self):
         return len(self._held)
 
-    def btn(self, name, player=0):
-        player = int(player or 0)
-        if not (0 <= player < len(self._held)):
-            return False
-        return name in self._held[player]
+    def btn(self, name, player=None):
+        return self._on(self._held, name, player)
 
-    def btnp(self, name, player=0):
-        player = int(player or 0)
-        if not (0 <= player < len(self._pressed)):
-            return False
-        return name in self._pressed[player]
+    def btnp(self, name, player=None):
+        return self._on(self._pressed, name, player)
+
+    @staticmethod
+    def _on(pads, name, player):
+        """`name` on `player`'s controller, or with none on any (SPEC.md 7.3)."""
+        if player is None:
+            return any(name in p for p in pads)
+        return 0 <= int(player) < len(pads) and name in pads[int(player)]
 
     def touch(self, i=0):
         """touch(0), touch(): the pointer's (x, y, tapped, held), or None when
