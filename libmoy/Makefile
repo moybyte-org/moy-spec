@@ -35,7 +35,7 @@ LUA_OBJ  := $(LUA_SRC:.c=.o)
 LUA_CFLAGS := -std=c99 -O2 -w -I$(LUA_DIR)
 RUNCART  := build/run_cart
 
-.PHONY: all clean data bitmap-sspr conform conform-lua lua-files test lua play audio-test p8-carts float-fold sources-test wasm-check wasm-test wasm-table wamr compiled-test compiled-test-offline cover-test manifest-test sounds-test
+.PHONY: all layer-test clean data bitmap-sspr conform conform-lua lua-files test lua play audio-test p8-carts float-fold sources-test wasm-check wasm-test wasm-table wamr compiled-test compiled-test-offline cover-test manifest-test sounds-test
 
 all: $(LIB) $(REPLAY)
 
@@ -134,6 +134,17 @@ $(EXTT): test/ext_test.c src/moy_lua.o src/moy_p8.o $(LUA_OBJ) $(LIB)
 
 ext-test: $(EXTT)
 	./$(EXTT)
+
+# A layer that a cart ends at the wrong moment (test/layer_test.c). Its own
+# build of the library and the VM, under the address sanitizer.
+LAYERT  := build/layer_test
+$(LAYERT): test/layer_test.c src/moy_lua.c src/moy_cartpath.h include/moy.h $(SRC) $(LUA_SRC)
+	@mkdir -p build
+	$(CC) -std=c99 -O1 -g -w -fsanitize=address -DMOY_WITH_LUA -Iinclude -I$(LUA_DIR) \
+	    $(filter %.c,$^) $(LDLIBS) -o $@
+
+layer-test: $(LAYERT)
+	./$(LAYERT)
 
 # SPEC.md 4's `sources`: load order, chunk isolation, and the refusals. Driven
 # through run_cart because the claim is about the LOADER, not the raster -- a
@@ -402,7 +413,7 @@ manifest-test:
 sounds-test:
 	python3 test/sounds_test.py
 
-test: conform conform-lua lua-files ext-test sources-test touch-lua touch-test audio-test lowres spr-sweep bitmap-sspr p8-test p8-carts wasm-check wasm-table compiled-test-offline cover-test manifest-test sounds-test
+test: conform conform-lua lua-files ext-test layer-test sources-test touch-lua touch-test audio-test lowres spr-sweep bitmap-sspr p8-test p8-carts wasm-check wasm-table compiled-test-offline cover-test manifest-test sounds-test
 
 clean:
 	rm -f $(OBJ) $(LUA_OBJ) src/moy_lua.o src/moy_p8.o $(LIB)

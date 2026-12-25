@@ -14,15 +14,15 @@
       "sha256": "f0e615a44705c1ce71e048f17733e6dd25e58b260ccf50dec5ac75b10990ca0c"
     },
     "moy.wasm": {
-      "bytes": 378431,
-      "sha256": "8228c8aaca3b0ec93cfe57b4fea6446fd98efe97b6ebb487a192efb7a0b0c680"
+      "bytes": 378590,
+      "sha256": "b05f0c0708dda4d0acab02928f86827dffd973f4e14cda9d61b31fabc6f099f8"
     },
     "player.js": {
       "bytes": 30948,
       "sha256": "c5290a3a373a87e9c5c2fc28217b18dff82011dcc407ca1cb650b5886149e062"
     }
   },
-  "inputs_sha256": "8ecc56667995fabe12d866b630e6c037e8fdcfe63e31c8ac3e44c41fa2066483",
+  "inputs_sha256": "3d11d97417e58b9933a44c644e139497bb75b990b96d50d813d8e6cc4e2cbdd5",
   "source": {
     "branch": "",
     "commit": "",

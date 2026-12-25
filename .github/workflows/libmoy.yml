@@ -102,6 +102,11 @@ jobs:
         run: make ext-test
         working-directory: libmoy
 
+      # A layer a cart ends at the wrong moment, under the address sanitizer.
+      - name: No cart draws into a layer that is gone
+        run: make layer-test
+        working-directory: libmoy
+
       # The PICO-8 machine behind the port shim: every mirrored region of the
       # memory map, both ways, and the C font held equal to the shim's Lua.
       - name: The PICO-8 memory map mirrors the console

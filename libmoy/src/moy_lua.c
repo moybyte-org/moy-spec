@@ -731,20 +731,34 @@ static const luaL_Reg LAYER_VERBS[] = {
     {NULL, NULL}
 };
 
+/* The layer at `idx`, its pixels there. A cart's own __gc may still hold one
+ * that was collected beside it. */
+static moy_lua_layer *layer_of(lua_State *L, int idx)
+{
+    moy_lua_layer *ly = (moy_lua_layer *)luaL_checkudata(L, idx, LAYER_MT);
+    if (!ly->pix) luaL_argerror(L, idx, "the layer is gone");
+    return ly;
+}
+
+/* The verb, called with its own argument list while `self` stays below it: a
+ * cart's __tostring runs inside print, and may drop the layer or raise. So
+ * the call is protected, and the screen has its canvas back before an error
+ * goes on. */
 static int l_layer_method(lua_State *L)
 {
-    moy_lua_layer *ly = (moy_lua_layer *)luaL_checkudata(L, 1, LAYER_MT);
+    moy_lua_layer *ly = layer_of(L, 1);
     int idx = (int)lua_tointeger(L, lua_upvalueindex(1));
     moy_console *con = con_of(L);
-    moy_canvas *save;
-    int n;
-    lua_remove(L, 1);                       /* drop `self`: the verb sees its
-                                               own argument list, unshifted */
-    save = con->canvas;
+    moy_canvas *save = con->canvas;
+    int st;
+    luaL_checkstack(L, 1, NULL);
+    lua_pushcfunction(L, LAYER_VERBS[idx].func);
+    lua_insert(L, 2);
     con->canvas = &ly->c;
-    n = LAYER_VERBS[idx].func(L);
+    st = lua_pcall(L, lua_gettop(L) - 2, LUA_MULTRET, 0);
     con->canvas = save;
-    return n;
+    if (st != LUA_OK) return lua_error(L);
+    return lua_gettop(L) - 1;
 }
 
 static int l_make_layer(lua_State *L)
@@ -776,7 +790,7 @@ static int l_make_layer(lua_State *L)
 static int l_draw_layer(lua_State *L)
 {
     moy_console *con = con_of(L);
-    moy_lua_layer *ly = (moy_lua_layer *)luaL_checkudata(L, 1, LAYER_MT);
+    moy_lua_layer *ly = layer_of(L, 1);
     moy_blit_window(con->canvas, &ly->c, argi(L, 2, 0), argi(L, 3, 0));
     return 0;
 }
@@ -847,6 +861,8 @@ static void open_host_verbs(lua_State *L, moy_console *con)
         lua_setfield(L, -2, "__index");
         lua_pushcfunction(L, l_layer_gc);
         lua_setfield(L, -2, "__gc");
+        lua_pushboolean(L, 0);                        /* no cart's to reach */
+        lua_setfield(L, -2, "__metatable");
         lua_pop(L, 1);                                /* the metatable */
         lua_pushcfunction(L, l_make_layer);
         lua_setglobal(L, "make_layer");
