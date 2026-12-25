@@ -29,7 +29,7 @@ local CORE = {
   "time", "pmem", "cfg", "rnd", "srand", "flr", "quit",
   "menuitem",
   -- SPEC.md 9.1, the cart's files
-  "read", "write", "erase", "list",
+  "read", "write", "erase", "list_files",
   -- SPEC.md 6.1, the 3D verbs
   "tri", "trib", "sspr", "tline",
 }

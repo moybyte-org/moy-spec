@@ -362,7 +362,7 @@ function erase(path) end
 ---`prefix`, in bytewise order.
 ---@param prefix? string default "", everything
 ---@return string[]
-function list(prefix) end
+function list_files(prefix) end
 
 ---End this cart and return to whoever launched it. The ONLY exit for a
 ---textmode(true) cart.

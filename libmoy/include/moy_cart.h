@@ -183,6 +183,9 @@ MOY_IMPORT(erase) int32_t moy_erase(const char *path, int32_t path_len);
 /* The index-th path, from 0 in bytewise order, of the cart's files beginning
  * with prefix -- shipped and written, each once -- into dst, at most dst_len
  * bytes; its whole length, or -1 past the last. */
+MOY_IMPORT(list_files) int32_t moy_list_files(const char *prefix, int32_t prefix_len, int32_t index,
+                                              char *dst, int32_t dst_len);
+/* moy_list_files under its name before format level 6. */
 MOY_IMPORT(list) int32_t moy_list(const char *prefix, int32_t prefix_len, int32_t index,
                                   char *dst, int32_t dst_len);
 

@@ -65,16 +65,16 @@ local function first_run()
   assert(read("saves/tmp.sav") == "")
   assert(erase("readme.txt") == -1)                  -- not writable
 
-  -- list: bytewise, each path once, a prefix of bytes
-  same(list("saves/"), {"saves/Case.sav", deep, "saves/bin.sav", "saves/case.sav",
+  -- list_files: bytewise, each path once, a prefix of bytes
+  same(list_files("saves/"), {"saves/Case.sav", deep, "saves/bin.sav", "saves/case.sav",
                         "saves/slot0.sav", "saves/slot1.sav", "saves/slot2.sav",
                         "saves/sub/deep.sav"})
-  same(list("saves/s"), {"saves/slot0.sav", "saves/slot1.sav", "saves/slot2.sav",
+  same(list_files("saves/s"), {"saves/slot0.sav", "saves/slot1.sav", "saves/slot2.sav",
                          "saves/sub/deep.sav"})
-  same(list("saves/x"), {})
-  same(list("readme"), {"readme.txt"})
-  local all = list()
-  same(list(""), all)
+  same(list_files("saves/x"), {})
+  same(list_files("readme"), {"readme.txt"})
+  local all = list_files()
+  same(list_files(""), all)
   local seen = {}
   for _, p in ipairs(all) do seen[p] = true end
   assert(seen["main.lua"] and seen["manifest.json"] and seen["options.cfg"]
@@ -91,16 +91,16 @@ local function second_run()
   assert(level == 7 and coins == -300)
   assert(read("saves/bin.sav") == "a\0b\255")
   assert(read("saves/tmp.sav") == "")
-  same(list("saves/slot"), {"saves/slot0.sav", "saves/slot1.sav", "saves/slot2.sav"})
+  same(list_files("saves/slot"), {"saves/slot0.sav", "saves/slot1.sav", "saves/slot2.sav"})
 
   -- erase brings the shipped file back
   assert(erase("options.cfg") == 0)
   assert(read("options.cfg") == "volume=5")
   assert(erase("saves/slot0.sav") == 0)
   assert(read("saves/slot0.sav") == "shipped0")
-  same(list("saves/slot0"), {"saves/slot0.sav"})
+  same(list_files("saves/slot0"), {"saves/slot0.sav"})
   assert(erase("saves/slot2.sav") == 0)
-  same(list("saves/slot"), {"saves/slot0.sav", "saves/slot1.sav"})
+  same(list_files("saves/slot"), {"saves/slot0.sav", "saves/slot1.sav"})
   assert(write("saves/run", "2") == 0)
 end
 

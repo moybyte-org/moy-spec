@@ -256,7 +256,7 @@ def cases():
 def the_table_is_readable():
     table = mw.load_table()
     for name in ("blit", "blit565", "read", "target", "snd", "par", "write",
-                 "erase", "list", "cls"):
+                 "erase", "list_files", "list", "cls"):
         if name not in table:
             fail("the import table has no %s" % name)
     print("  ok   the import table loads (%d rows)" % len(table))

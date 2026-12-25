@@ -80,7 +80,7 @@ paths it writes in `manifest.json`, a folder ending in `/`:
 is over 1 MB), -3 when its storage failed. `moy_read` reads the written copy
 first, so you can ship a default `options.cfg` that the player's first save
 replaces; `moy_erase` removes the copy, and the default comes back.
-`moy_list(prefix, prefix_len, index, name, name_len)` names the cart's files one
+`moy_list_files(prefix, prefix_len, index, name, name_len)` names the cart's files one
 at a time, in order, for a menu of save slots. The starter keeps where the
 circle is in `saves/circle.bin`: press B, quit, play again.
 

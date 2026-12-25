@@ -603,7 +603,7 @@ if write("saves/slot1", string.pack("<i4i4", level, coins)) ~= 0 then
 end
 local s = read("saves/slot1")             -- "" before the first save
 if #s > 0 then level, coins = string.unpack("<i4i4", s) end
-for i, path in ipairs(list("saves/")) do print(path, 4, 8 * i) end
+for i, path in ipairs(list_files("saves/")) do print(path, 4, 8 * i) end
 erase("saves/slot1")
 ```
 

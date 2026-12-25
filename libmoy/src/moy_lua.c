@@ -509,9 +509,9 @@ static int l_erase(lua_State *L)
     return 1;
 }
 
-/* list(prefix): every path of the cart's files that begins with the bytes
+/* list_files(prefix): every path of the cart's files that begins with the bytes
  * of prefix, shipped and written, each once, in bytewise order. */
-static int l_list(lua_State *L)
+static int l_list_files(lua_State *L)
 {
     moy_host *h = &con_of(L)->host;
     size_t plen;
@@ -868,7 +868,7 @@ static const luaL_Reg VERBS[] = {
     {"sget", l_sget}, {"sset", l_sset}, {"fget", l_fget}, {"fset", l_fset},
     {"btn", l_btn}, {"btnp", l_btnp}, {"players", l_players},
     {"time", l_time}, {"pmem", l_pmem}, {"cfg", l_cfg},
-    {"read", l_read}, {"write", l_write}, {"erase", l_erase}, {"list", l_list},
+    {"read", l_read}, {"write", l_write}, {"erase", l_erase}, {"list_files", l_list_files},
     {"rnd", l_rnd}, {"srand", l_srand}, {"flr", l_flr}, {"quit", l_quit},
     {"menuitem", l_menuitem},
     {"sfx", l_sfx}, {"music", l_music}, {"beep", l_beep},

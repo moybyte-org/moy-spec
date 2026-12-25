@@ -10,7 +10,8 @@
 > (§8.2; a compiled cart's `sfx_part` is format level 3); and a pad's other
 > buttons, `x` `y` `l` `r` `select` `start`, with `"buttons"` naming the ones a
 > cart reads (§7.3, format level 4); and `menuitem`, a cart's own rows on the
-> host's pause menu (§9, format level 5).
+> host's pause menu (§9, format level 5); and `list_files`, the listing of a
+> cart's files that was `list` (§9.1, format level 6).
 > Decisions worth arguing about are collected in §12 with their reasoning.
 
 **moy** is a virtual console: a fixed raster, a fixed palette, a fixed set of
@@ -1318,18 +1319,18 @@ in PICO-8's shape: an options switch, "restart the level", "back to the map".
 
 It is format level 5 (§13).
 
-### 9.1 Files — `read`, `write`, `erase` and `list`
+### 9.1 Files — `read`, `write`, `erase` and `list_files`
 
 | verb | effect |
 |---|---|
 | `read(name, offset, len)` | the bytes of the cart's own file `name`, as a string |
 | `write(path, data)` | replace the cart's written copy of `path` with the string `data` |
 | `erase(path)` | remove the written copy of `path` |
-| `list(prefix)` | the paths of the cart's files that begin with `prefix`, as a sequence |
+| `list_files(prefix)` | the paths of the cart's files that begin with `prefix`, as a sequence |
 
 A cart's files are one namespace: every file in its folder, and the files it
 writes at the paths its manifest's `writable` declares. These four are the
-WebAssembly binding's `read` (§16.6) and `write`, `erase` and `list` (§16.12) in
+WebAssembly binding's `read` (§16.6) and `write`, `erase` and `list_files` (§16.12) in
 Lua's shape, under the same rules: the same path rule, a writable path of at most
 64 bytes, a file of at most 1 MiB, the same answers, a write that is atomic and
 kept when `write` returns, and no budget — any write may answer -2 when the host
@@ -1345,9 +1346,10 @@ runs out of room, and the cart says the save failed and plays on.
   1,048,576 bytes, and `-3` when the host's storage failed.
 - **`erase`** answers `0`, or `-1` when there was no written copy or `path` is
   not writable. `read` then answers the shipped file again, or `""`.
-- **`list`** returns every path at once, in bytewise order, each once — a path
-  both shipped and written included — where §16.12's `list` copies one per index.
-  `prefix` is bytes, not a folder, and defaults to `""`, everything.
+- **`list_files`** returns every path at once, in bytewise order, each once — a
+  path both shipped and written included — where §16.12's copies one per index.
+  `prefix` is bytes, not a folder, and defaults to `""`, everything. It is format
+  level 6 (§13); no global of the name it had before, `list`, is installed.
 
 `pmem` stays the place for a score: a slot is one call and no format. Files are
 for the rest — a level a player built, a settings table, a save that outgrows 256
@@ -1628,11 +1630,15 @@ WebAssembly.
 
 *2026-11-18:* a Lua cart needed it (moybyte#261), and Lua took the four verbs
 with the names, limits and answers the compiled tier has, in Lua's shape: a
-string where the compiled form passes a pointer and a length, and `list`'s whole
-listing as one table. **Cost:** four more names in a Lua cart's globals (a cart
-that defines its own `list` still has it, as with any global it defines), and a
+string where the compiled form passes a pointer and a length, and the whole
+listing as one table. **Cost:** four more names in a Lua cart's globals, and a
 host keeps a Lua cart's files as it keeps a compiled cart's. —
 *RATIONALE, "Writable files".*
+
+*2026-12-25:* the listing, `list` until then, is `list_files`. A cart language can
+have a `list` of its own, as Python does, and the name says what is listed. No
+cart called it from Lua, so the old global went; the import stays beside the new
+one, since a module already built would be refused without it.
 
 ### 12.10 — A closed list of genres, an open set of tags.
 
@@ -1722,8 +1728,9 @@ format. After 1.0, additive changes bump the minor version.
 
 A cart declares the minimum console it needs in `format` (§3.1): `"moy-"` and a
 **level**, a decimal integer from 1 with no sign and no leading zero. A cart's level
-is the lowest that has everything it uses. This document describes level 5: a cart
-that calls `menuitem` (§9) is `"moy-5"`; one that lists `"buttons"` or reads one of the buttons after `run` (`x` to `start`, §7.3)
+is the lowest that has everything it uses. This document describes level 6: a cart
+that calls `list_files` (§9.1), or a compiled one that imports it (§16.12), is
+`"moy-6"`; one that calls `menuitem` (§9) is `"moy-5"`; one that lists `"buttons"` or reads one of the buttons after `run` (`x` to `start`, §7.3)
 is `"moy-4"`; a compiled cart importing `sfx_part` (§8.2, §16.3) is `"moy-3"`; a cart that declares
 `needs`, calls `touch(i)` with an `i` above 0, or is a compiled cart importing `touch`
 (§7.3, §16.3) is `"moy-2"`; and every other cart is `"moy-1"`. A
@@ -1885,7 +1892,7 @@ cart's own work across the cores, §16.10) and `sfx_part`, Lua's `sfx(n, chan,
 offset, length)` (§8.2) beside the `sfx(n, chan)` every module built before level 3
 imports, which is `sfx_part(n, chan, 0, 0)`. One verb has no import: `menuitem`
 (§9) takes a function, which no wasm call carries. §9.1's file verbs are imports in this
-binding's form: `read` (§16.6), and `write`, `erase` and `list` (§16.12).
+binding's form: `read` (§16.6), and `write`, `erase` and `list_files` (§16.12).
 `wasm-imports.json` lists every one; a verb the spec gains is a row there before it
 is anything else.
 
@@ -1954,7 +1961,7 @@ close the gap, and every row's notes apply them.
   milliseconds since the cart started, which is all a cart needs to measure. It
   paces itself by returning from `_update`, and §5 calls it again.
 - **No import blocks.** Every import completes in time bounded by its arguments —
-  `read` and `write` by their lengths, `list` by the cart's files, `blit` by the
+  `read` and `write` by their lengths, `list_files` by the cart's files, `blit` by the
   frame, `snd` by its count, `par` by the cart's own items — and none waits for
   input, a timer, the display, the audio output or the network. There is no sleep and no vsync wait: a cart waits by
   returning.
@@ -2230,7 +2237,7 @@ it. Verbs reduce through the cart's palette, a `blit` through the palette it was
 handed, and a `blit565` frame is already in the golden's form.
 `conformance/wasm_run.py` holds a host to these scenes and to the refusals.
 
-### 16.12 Writable files — `write`, `erase` and `list`
+### 16.12 Writable files — `write`, `erase` and `list_files`
 
 A cart may keep files — a Lua cart through §9.1's verbs, a compiled cart through
 these. Its manifest declares which paths it writes:
@@ -2250,7 +2257,7 @@ check` reports it.
 ```c
 i32 write(i32 path, i32 path_len, i32 data, i32 len);
 i32 erase(i32 path, i32 path_len);
-i32 list(i32 prefix, i32 prefix_len, i32 index, i32 dst, i32 dst_len);
+i32 list_files(i32 prefix, i32 prefix_len, i32 index, i32 dst, i32 dst_len);
 ```
 
 `write` replaces the whole file at `path` with the `len` bytes at `data`, and
@@ -2289,7 +2296,7 @@ shipped file again, or nothing: it returns 0, or -1 when there was no written co
 or `path` is not writable. A written copy may be empty, which reads as 0 bytes, like
 an absent file, and is still listed.
 
-**`list` is the cart's files, one namespace**: every file in its folder and every
+**`list_files` is the cart's files, one namespace**: every file in its folder and every
 written one, in bytewise order of their paths, and a path that is both counted
 once. It copies the `index`-th path (from 0) that begins with the bytes of `prefix`
 into `dst`, at most `dst_len` bytes, and returns the path's whole length, so a
@@ -2300,7 +2307,8 @@ slots, `""` everything. The order holds while no file changes, and a `write` or 
 `erase` may move every later index, so a cart lists and then acts. A host may keep
 files of its own in a cart's folder — a compiled form of the module (§16.1) — which
 a prefix that covers them lists, as `read` reads them; a cart lists its own
-folders.
+folders. The import `list` is the same function under the name it had before
+format level 6, for the modules built with it.
 
 **Written files are the cart's**, kept per cart and outside its folder: installing,
 updating or pushing a cart never touches them, an update keeps them, and removing

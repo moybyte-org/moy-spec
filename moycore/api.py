@@ -306,7 +306,7 @@ class Pmem:
             self._on_write(i, v)
 
 
-# SPEC.md 9.1, 16.12: the longest name `read` and `list` take, the longest
+# SPEC.md 9.1, 16.12: the longest name `read` and `list_files` take, the longest
 # writable path, and the most one `write` keeps.
 FILE_NAME_MAX = 255
 FILE_PATH_MAX = 64
@@ -375,7 +375,7 @@ class Files:
         del self.store[path]
         return 0
 
-    def list(self, prefix=""):
+    def list_files(self, prefix=""):
         prefix = self._name(prefix)
         paths = set(self.shipped) | set(self.store or ())
         return sorted((p for p in paths if p.startswith(prefix)),
@@ -667,7 +667,7 @@ def make_api(canvas, cart=None, input=None, audio=None, pmem=None,
         "read": fs.read,
         "write": fs.write,
         "erase": fs.erase,
-        "list": fs.list,
+        "list_files": fs.list_files,
         "rnd": rnd,
         "srand": srand,
         "flr": flr,

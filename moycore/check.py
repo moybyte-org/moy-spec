@@ -168,14 +168,14 @@ def _touch_slots(code):
 # What raises a cart to each level above 1 (SPEC.md 13), as a finding says it.
 LEVEL_USES = {2: "needs, or touch slots above 0", 3: "a compiled cart's sfx_part",
               4: "buttons, or a button after run (x y l r select start)",
-              5: "menuitem"}
+              5: "menuitem", 6: "list_files"}
 
 
 def level_used(manifest, code_level):
     """The lowest format level that has everything the cart uses (SPEC.md
     13): `code_level`, what its code reaches -- 2 when it reads touch slots
     above 0 or a compiled cart imports `touch`, 3 when a compiled cart
-    imports `sfx_part`, 5 for `menuitem` -- at least 2 for `needs` and 4 for
+    imports `sfx_part`, 5 for `menuitem`, 6 for `list_files` -- at least 2 for `needs` and 4 for
     `buttons`."""
     return max(code_level, 2 if manifest.get("needs") is not None else 1,
                4 if manifest.get("buttons") is not None else 1)
@@ -197,13 +197,14 @@ def _uses_menuitem(code):
 
 def code_level(code):
     """The level a Lua cart's code reaches (SPEC.md 13)."""
-    return (5 if _uses_menuitem(code) else 4 if _pad_buttons(code)
+    return (6 if _calls(code, "list_files") and "function list_files" not in code
+            else 5 if _uses_menuitem(code) else 4 if _pad_buttons(code)
             else 2 if _touch_slots(code) else 1)
 
 
 def wasm_level(names):
     """The level a compiled cart's "moy" imports reach (SPEC.md 13, 16.3)."""
-    return 3 if "sfx_part" in names else 2 if "touch" in names else 1
+    return 6 if "list_files" in names else 3 if "sfx_part" in names else 2 if "touch" in names else 1
 
 
 def check_level(manifest, code_level, findings):

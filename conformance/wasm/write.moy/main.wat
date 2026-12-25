@@ -14,7 +14,7 @@
 ;;     and for one past 64 bytes; -2 past 1 MiB; 0 for a 64-byte path, an
 ;;     empty file, and a path two folders deep;
 ;;   - erase answers -1 with nothing to erase or a path not writable;
-;;   - list is the shipped files and the written ones in bytewise order, each
+;;   - list_files is the shipped files and the written ones in bytewise order, each
 ;;     path once, "Case" and "case" kept apart, a short buffer answering the
 ;;     whole length, -1 past the end and for a prefix nothing begins with;
 ;;   - everything written in the first run is there in the second.
@@ -34,7 +34,7 @@
   (import "moy" "read" (func $read (param i32 i32 i32 i32 i32) (result i32)))
   (import "moy" "write" (func $write (param i32 i32 i32 i32) (result i32)))
   (import "moy" "erase" (func $erase (param i32 i32) (result i32)))
-  (import "moy" "list" (func $list (param i32 i32 i32 i32 i32) (result i32)))
+  (import "moy" "list_files" (func $list_files (param i32 i32 i32 i32 i32) (result i32)))
   (import "moy" "cls" (func $cls (param i32)))
   (import "moy" "rect" (func $rect (param i32 i32 i32 i32 i32)))
   (import "moy" "print" (func $print (param i32 i32 i32 i32 i32)))
@@ -79,7 +79,7 @@
   (func $e (param $p i32) (param $len i32)
     (call $put (call $erase (local.get $p) (local.get $len))))
   (func $l (param $p i32) (param $len i32) (param $i i32) (param $dst i32) (param $max i32)
-    (call $put (call $list (local.get $p) (local.get $len) (local.get $i)
+    (call $put (call $list_files (local.get $p) (local.get $len) (local.get $i)
                            (local.get $dst) (local.get $max))))
 
   ;; list "saves/" from index 0 to 7, each path into its 24 bytes at 5120
